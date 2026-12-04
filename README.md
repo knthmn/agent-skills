@@ -4,6 +4,7 @@
 
 ## Skills
 
+- **`security-review`:** Runs a code-reasoning-only security review of a repository with many parallel agents, then publishes a PDF report and a static HTML issue browser.
 
 ## Install
 

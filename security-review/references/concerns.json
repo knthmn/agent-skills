@@ -1,0 +1,52 @@
+[
+  {
+    "id": "01-access-control",
+    "title": "Access-control matrix",
+    "text": "Inventory every API procedure, HTTP route, server function and loader against every attacker role: required role, where it is enforced (middleware, service check, query filter, with path:line), verdict. Write the full matrix as a Markdown table; it becomes a report appendix."
+  },
+  {
+    "id": "02-session-isolation",
+    "title": "Session and tenant isolation",
+    "text": "Auth library configuration, one-time codes (generation, expiry, attempts, enumeration), cookie scope and flags, host-to-tenant or portal mapping, sessions from one host used on another, sign-out and revocation on role change or removal, CSRF, trusted proxies and forwarded headers, security headers, debug or impersonation tools."
+  },
+  {
+    "id": "03-sensitive-data",
+    "title": "Sensitive data flow",
+    "text": "Inventory every personal, health or financial field in the schema. Trace each to clients (response objects, server-rendered state), logs (every log call and its keys, error messages), outbound email and SMS, analytics, job payloads, and deletion or retention after account removal."
+  },
+  {
+    "id": "04-injection-xss",
+    "title": "Injection and XSS",
+    "text": "A source-to-sink table for every user-controlled string column and input schema. Sinks: raw SQL, LIKE patterns, ORDER BY from input, raw HTML rendering, href and src schemes, email HTML and subjects, SMS bodies, CSV exports, file names and Content-Disposition, headers, logs, build plugins."
+  },
+  {
+    "id": "05-business-logic",
+    "title": "Business logic and state machines",
+    "text": "Every lifecycle in the domain. For each transition: who can trigger it, the server check, transactions, races and TOCTOU, unique constraints, client-only checks, and whether removed users keep access."
+  },
+  {
+    "id": "06-integrations",
+    "title": "Integrations",
+    "text": "OAuth (state, PKCE, redirect URI, token storage and encryption, revocation), messaging providers (who triggers, recipient control, webhook signatures), email, object storage (signed URLs, key derivation), job queues (payload trust, idempotency), link trackers, outbound requests with user-influenced URLs (SSRF)."
+  },
+  {
+    "id": "07-files",
+    "title": "Files and uploads",
+    "text": "Every upload and download path: size limits, type checks, storage keys, download authz, signed-URL lifetime, inline rendering of HTML or SVG, cleanup and deletion."
+  },
+  {
+    "id": "08-config-deploy",
+    "title": "Configuration and deployment",
+    "text": "Environment defaults, debug flags, the proxy chain versus how the app derives host, protocol and client IP, IAM and network rules, storage policies, secrets handling, CI jobs and variables, container images, host scripts. Compare every deployment branch with the main branch."
+  },
+  {
+    "id": "09-client-trust",
+    "title": "Client and server trust boundary",
+    "text": "Server-only code or secrets in the client bundle, server functions trusting client input, guards done only on the client, values computed on the client and accepted as true, and what server-rendered HTML contains for each role."
+  },
+  {
+    "id": "10-dos-abuse",
+    "title": "Denial of service, abuse and cost",
+    "text": "Rate limits and their storage, message bombing, unbounded queries, missing length limits on text and arrays, upload and request body size, expensive user-triggered jobs, regular-expression DoS, queue flooding."
+  }
+]

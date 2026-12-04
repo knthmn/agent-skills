@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+__FONTS__
+:root {
+  --page: #ffffff; --rail: #f6f6f4; --ink: #17191e; --muted: #5a5f6b; --faint: #686d77; --line: #e2e3e0; --line-strong: #c9cbc6;
+  --accent: #0f6e68; --accent-ink: #0b524d; --focus: #1d5fd1; --code: #f4f4f1; --hover: #f1f1ee; --navy: #13233a;
+  --sev-Critical: #9c1b3a; --sev-High: #b4400f; --sev-Medium: #96600a; --sev-Low: #2450b8; --sev-Informational: #5f636b;
+  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #15171b; --rail: #1b1d22; --ink: #e9eaec; --muted: #a3a8b2; --faint: #9ba0aa; --line: #2c2f36; --line-strong: #3b3f47;
+    --accent: #5cc3b9; --accent-ink: #8bd8cf; --focus: #8ab4ff; --code: #1f2227; --hover: #22252b; --navy: #0d1726;
+    --sev-Critical: #ff8fa6; --sev-High: #ffa36e; --sev-Medium: #f2c14e; --sev-Low: #9db8ff; --sev-Informational: #b4b8c0; }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.6 var(--sans); font-feature-settings: "ss01"; }
+a { color: var(--accent-ink); text-underline-offset: 2px; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.9em; }
+code { background: var(--code); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
+pre { background: var(--code); padding: 12px 14px; overflow-x: auto; line-height: 1.5; border-radius: 4px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre, code { tab-size: 2; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 12px; top: -48px; background: var(--ink); color: var(--page); padding: 8px 12px; z-index: 10; }
+.skip:focus { top: 12px; }
+
+.layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+.rail { background: var(--rail); border-right: 1px solid var(--line); padding: 28px 18px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.rail .eyebrow { color: var(--accent-ink); font-size: 12.5px; font-weight: 600; margin: 0 10px 4px; }
+.rail .title { font-size: 17px; font-weight: 600; line-height: 1.3; margin: 0 10px 6px; }
+.rail .meta { color: var(--muted); font-size: 12.5px; margin: 0 10px 22px; }
+.rail ul.top { margin-bottom: 8px; }
+.rail h2 { font-size: 12.5px; font-weight: 600; color: var(--faint); margin: 22px 10px 6px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.rail a { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; color: var(--ink); text-decoration: none; font-size: 14px; border-left: 2px solid transparent; }
+.rail a:hover { background: var(--hover); }
+.rail a[aria-current="page"] { border-left-color: var(--accent); font-weight: 600; background: var(--hover); }
+.rail .n { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+
+main { padding: 40px 56px 96px; min-width: 0; }
+.wrap { max-width: 1120px; }
+.prose-width { max-width: 46rem; }
+.measure :is(p, ul, ol, dl, h2, h3, h4, pre, blockquote, figure) { max-width: 46rem; }
+.measure .table-wrap :is(p, ul, ol) { max-width: none; }
+.measure .table-wrap { max-width: 100%; }
+a.issue-ref, .table-wrap a { white-space: nowrap; }
+h1 { font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 10px; }
+h1:focus { outline: none; }
+h2 { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 40px 0 10px; }
+h3 { font-size: 16px; font-weight: 600; margin: 28px 0 8px; }
+.lede { color: var(--muted); margin: 0 0 28px; }
+.crumbs { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); margin-bottom: 26px; }
+.crumbs a { color: var(--muted); }
+.id { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+
+.prose p, .prose li { margin: 0.45em 0; }
+.prose ul, .prose ol { padding-left: 1.25em; }
+.prose h2:first-child, .prose h3:first-child { margin-top: 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0 22px; }
+.prose table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.prose th, .prose td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+.prose thead th { font-weight: 600; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
+
+.sev { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; color: var(--sev); white-space: nowrap; }
+.sev::before { content: ""; width: 9px; height: 9px; background: var(--sev); border-radius: 1px; flex: none; }
+[data-sev] { --sev: var(--sev-Informational); }
+[data-sev="Critical"] { --sev: var(--sev-Critical); } [data-sev="High"] { --sev: var(--sev-High); } [data-sev="Medium"] { --sev: var(--sev-Medium); }
+[data-sev="Low"] { --sev: var(--sev-Low); } [data-sev="Informational"] { --sev: var(--sev-Informational); }
+
+.stats { display: grid; grid-template-columns: 1.3fr repeat(5, 1fr); border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); margin: 6px 0 36px; }
+.stats > * { padding: 14px 16px 14px 0; }
+.stat { border-left: 1px solid var(--line); padding-left: 16px; text-decoration: none; color: var(--ink); position: relative; }
+.stat::before { content: ""; position: absolute; left: -1px; right: 0; top: -1px; height: 3px; background: var(--sev); }
+.stat:hover { background: var(--hover); }
+.stat .num { display: block; font-size: 30px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat .lab { font-size: 13px; color: var(--muted); }
+.risk .lab { font-size: 13px; color: var(--muted); }
+.risk .val { display: block; font-size: 22px; font-weight: 600; color: var(--sev); margin-top: 4px; }
+
+.toolbar { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; min-height: 32px; font-size: 14px; color: var(--muted); }
+.btn { font: inherit; font-size: 14px; color: var(--ink); background: var(--page); border: 1px solid var(--line-strong); border-radius: 4px; padding: 5px 12px; cursor: pointer; text-decoration: none; display: inline-block; }
+.btn:hover { background: var(--hover); }
+.btn[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+.linkbtn { font: inherit; color: var(--accent-ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+table.issues { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.issues td { overflow-wrap: anywhere; }
+.search { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; }
+.search input { flex: 1 1 auto; max-width: 560px; font: inherit; font-size: 15px; color: var(--ink); background: var(--page); border: 1px solid var(--line-strong); border-radius: 4px; padding: 8px 12px; }
+.search kbd { color: var(--muted); font-size: 12px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 3px; padding: 1px 6px; }
+table.issues th { text-align: left; font-weight: 600; vertical-align: bottom; padding: 0 10px 0 0; }
+table.issues thead tr.labels th { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+table.issues thead tr.filters th { padding: 8px 10px 10px 0; border-bottom: 1px solid var(--line-strong); font-weight: 400; }
+.sort { font: inherit; font-weight: 600; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 4px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sort:hover, th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(--ink); }
+.sort svg { width: 10px; height: 10px; opacity: 0.35; }
+th[aria-sort="ascending"] .sort svg, th[aria-sort="descending"] .sort svg { opacity: 1; }
+.filter { width: 100%; font: inherit; font-size: 13px; color: var(--ink); background: var(--page); border: 1px solid var(--line-strong); border-radius: 3px; padding: 4px 6px; min-width: 0; }
+table.issues .filter { height: 30px; padding-top: 0; padding-bottom: 0; line-height: normal; vertical-align: middle; }
+input.filter { -webkit-appearance: none; appearance: none; }
+input.filter::-webkit-search-decoration { -webkit-appearance: none; }
+table.issues td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.issues tbody tr { cursor: pointer; }
+table.issues tbody tr:hover { background: var(--hover); }
+table.issues td.idc { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+table.issues td.title a { color: var(--ink); text-decoration: none; font-weight: 500; }
+table.issues td.title a:hover { text-decoration: underline; }
+table.issues td.num { font-variant-numeric: tabular-nums; text-align: right; padding-right: 22px; }
+table.issues th.num { text-align: right; padding-right: 22px; }
+table.issues td.muted { color: var(--muted); font-size: 13.5px; }
+.ms { position: relative; }
+.ms-button { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; cursor: pointer; }
+.ms-button.active { border-color: var(--ink); }
+.ms-button .ms-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-button svg { width: 10px; height: 10px; flex: none; color: var(--muted); }
+.ms-panel { position: absolute; z-index: 15; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 260px; background: var(--page); border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); padding: 6px 0; font-weight: 400; }
+.ms-option { display: flex; align-items: center; gap: 9px; padding: 6px 12px; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.ms-option:hover { background: var(--hover); }
+.ms-option input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
+.ms-actions { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 6px; padding: 7px 12px 2px; font-size: 13px; }
+.linkbtn[disabled] { color: var(--faint); cursor: default; text-decoration: none; }
+.thc { display: inline-flex; align-items: center; gap: 4px; }
+.help { font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--page); color: var(--muted); cursor: help; padding: 0; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+.help:hover, .help[aria-expanded="true"] { color: var(--ink); border-color: var(--ink); }
+.vchips { display: grid; grid-template-columns: repeat(4, max-content); gap: 3px; }
+.vchip { font-family: var(--mono); font-size: 11px; line-height: 1; padding: 3px 4px; border-radius: 2px; white-space: nowrap; }
+.lv-hi { background: color-mix(in srgb, var(--sev-Critical) 14%, var(--page)); color: var(--sev-Critical); }
+.lv-mid { background: color-mix(in srgb, var(--sev-Medium) 10%, var(--page)); color: var(--sev-Medium); }
+.lv-lo { background: color-mix(in srgb, var(--sev-Low) 12%, var(--page)); color: var(--sev-Low); }
+.lv-no { background: var(--code); color: var(--muted); }
+#term-tip p { margin: 4px 0 6px; }
+#term-tip .tip-rows { display: grid; grid-template-columns: max-content 1fr; gap: 5px 10px; margin: 6px 0 2px; align-items: baseline; }
+#term-tip .tip-rows dt { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+#term-tip .tip-rows dd { margin: 0; }
+#term-tip .tip-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.18); font-size: 12.5px; }
+#term-tip .tip-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+#term-tip .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+#term-tip .sw-hi { background: #ff8fa6; } #term-tip .sw-mid { background: #f2c14e; } #term-tip .sw-lo { background: #9db8ff; } #term-tip .sw-no { background: #8a8f99; }
+@media (prefers-color-scheme: dark) { #term-tip .sw-hi { background: var(--sev-Critical); } #term-tip .sw-mid { background: var(--sev-Medium); } #term-tip .sw-lo { background: var(--sev-Low); } #term-tip .sw-no { background: var(--faint); } }
+.empty { padding: 48px 0; color: var(--muted); }
+
+.facts { display: grid; grid-template-columns: 180px 1fr; border: 1px solid var(--line-strong); margin: 22px 0 34px; }
+.facts .sevpanel { background: color-mix(in srgb, var(--sev) 9%, var(--page)); border-right: 1px solid var(--line-strong); padding: 16px 18px; position: relative; }
+.facts .sevpanel::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 4px; background: var(--sev); }
+.facts .sevname { color: var(--sev); font-weight: 600; font-size: 15px; }
+.facts .score { font-size: 32px; font-weight: 600; line-height: 1.1; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.facts .scorelab { font-size: 12.5px; color: var(--muted); }
+.facts dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 14px 18px; gap: 14px 22px; }
+.facts dt { font-size: 12.5px; color: var(--muted); }
+.facts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.facts .vector { font-family: var(--mono); font-size: 12px; }
+.fs { margin: 0 0 30px; }
+.fs > h2 { font-size: 17px; margin: 0 0 8px; }
+.note { color: var(--muted); font-size: 14px; }
+
+figure.code { margin: 12px 0 18px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+figure.code figcaption { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12.5px; color: var(--muted); padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--rail); }
+figure.code pre { margin: 0; border-radius: 0; padding: 10px 0; display: grid; grid-template-columns: max-content 1fr; }
+figure.code .ln { color: var(--faint); text-align: right; padding: 0 12px 0 14px; user-select: none; }
+figure.code .src { padding-right: 14px; white-space: pre; }
+
+.term { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: help; text-decoration: underline dashed var(--faint); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.term:hover, .term[aria-expanded="true"] { text-decoration-color: var(--ink); }
+#term-tip { position: absolute; z-index: 20; max-width: 320px; background: var(--ink); color: var(--page); font-size: 13.5px; line-height: 1.45; padding: 9px 12px; border-radius: 4px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
+#term-tip[hidden] { display: none; }
+#term-tip strong { display: block; margin-bottom: 2px; }
+
+@media (max-width: 1000px) {
+  table.issues { table-layout: auto; }
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  main { padding: 28px 20px 72px; }
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .facts { grid-template-columns: 1fr; }
+  .facts .sevpanel { border-right: 0; border-bottom: 1px solid var(--line-strong); }
+  .facts dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table.issues .opt { display: none; }
+}
+@media print {
+  .rail, .crumbs .nav, .toolbar, tr.filters, .skip { display: none !important; }
+  .layout { display: block; }
+  main { padding: 0; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" onclick="event.preventDefault(); document.getElementById('main').focus();">Skip to content</a>
+<div id="app"></div>
+<div id="term-tip" role="tooltip" hidden></div>
+<script type="application/json" id="report-data">__DATA__</script>
+<script>__VENDOR__</script>
+<script>
+const { html, render, useState, useEffect, useRef, useMemo } = htmPreact;
+const DATA = JSON.parse(document.getElementById("report-data").textContent);
+const SEVERITIES = ["Critical", "High", "Medium", "Low", "Informational"];
+const SEV_RANK = Object.fromEntries(SEVERITIES.map((s, i) => [s, SEVERITIES.length - i]));
+const STATUSES = ["Confirmed", "Downgraded", "Upgraded", "Refuted", "Unverified"];
+const DEPLOY = Object.fromEntries((DATA.meta.deployments || []).map(d => [d.key, d.label]));
+const ROADMAP = Object.fromEntries((DATA.roadmapGroups || []).map(g => [g.id, g.title]));
+const CVSS_MIN = [["", "Any"], ["9", "9.0+"], ["7", "7.0+"], ["4", "4.0+"], ["0.1", "0.1+"]];
+const COLUMNS = [
+  { key: "id", label: "ID", filter: "text", width: "118px" },
+  { key: "title", label: "Issue", filter: "text", width: "auto" },
+  { key: "severity", label: "Severity", filter: "multi", options: () => SEVERITIES.filter(s => DATA.counts[s]), width: "132px", help: "severity" },
+  { key: "cvss", label: "CVSS", filter: "cvss", num: true, width: "86px", help: "cvss" },
+  { key: "vector", label: "Vector", filter: "none", nosort: true, opt: true, width: "188px", help: "vector" },
+  { key: "status", label: "Status", filter: "multi", options: () => STATUSES.filter(s => DATA.findings.some(f => f.status === s)), opt: true, width: "120px", help: "status" },
+  { key: "component", label: "Component", filter: "text", opt: true, width: "16%", help: "component" },
+  { key: "deployments", label: "Deployment", filter: "multi", options: () => Object.keys(DEPLOY).filter(k => DATA.findings.some(f => f.deployments.includes(k))), labels: DEPLOY, opt: true, width: "130px", help: "deployments" },
+];
+const DEFAULT_SORT = { sort: "severity", dir: "desc" };
+const METRICS = [
+  { k: "AV", name: "Attack vector", values: { N: ["Network", "reachable over the internet", "hi"], A: ["Adjacent", "same local network only", "mid"], L: ["Local", "needs access to the machine", "lo"], P: ["Physical", "needs the device in hand", "lo"] } },
+  { k: "AC", name: "Attack complexity", values: { L: ["Low", "works every time", "hi"], H: ["High", "needs conditions outside the attacker's control", "lo"] } },
+  { k: "PR", name: "Privileges required", values: { N: ["None", "no account needed", "hi"], L: ["Low", "an ordinary user account", "mid"], H: ["High", "an admin or staff account", "lo"] } },
+  { k: "UI", name: "User interaction", values: { N: ["None", "no victim action needed", "hi"], R: ["Required", "a victim must take an action", "lo"] } },
+  { k: "S", name: "Scope", values: { C: ["Changed", "impact reaches other components", "hi"], U: ["Unchanged", "impact stays in the vulnerable component", "lo"] } },
+  { k: "C", name: "Confidentiality", values: { H: ["High", "all or critical data disclosed", "hi"], L: ["Low", "some data disclosed", "mid"], N: ["None", "no data disclosed", "no"] } },
+  { k: "I", name: "Integrity", values: { H: ["High", "attacker can change any or critical data", "hi"], L: ["Low", "attacker can change some data", "mid"], N: ["None", "no data changed", "no"] } },
+  { k: "A", name: "Availability", values: { H: ["High", "service fully unavailable", "hi"], L: ["Low", "service degraded", "mid"], N: ["None", "no effect on availability", "no"] } },
+];
+const LEVEL_TEXT = { hi: "raises the score most", mid: "raises the score", lo: "lowers the score", no: "no impact" };
+function parseVector(v) {
+  if (!v) return [];
+  const m = Object.fromEntries(v.replace(/^CVSS:3\.1\//, "").split("/").map(p => p.split(":")));
+  return METRICS.filter(x => m[x.k]).map(x => { const d = x.values[m[x.k]] || [m[x.k], "", "no"]; return { k: x.k, name: x.name, v: m[x.k], label: d[0], desc: d[1], level: d[2] }; });
+}
+const HELP = {
+  severity: () => ({ title: "Severity", body: "The final label. It follows the CVSS 3.1 band (0.1-3.9 Low, 4.0-6.9 Medium, 7.0-8.9 High, 9.0+ Critical), with documented exceptions explained in the issue and in the Severity method section." }),
+  cvss: () => ({ title: "CVSS 3.1 base score", body: "A 0-10 score computed from the vector, for the most exposed deployment. It measures technical severity, not business impact." }),
+  vector: () => ({ title: "CVSS vector", body: "The eight metrics behind the score. Top row: how the issue is exploited. Bottom row: what an attacker gains.",
+    rows: METRICS.map(m => [m.k, m.name]), legend: true }),
+  status: () => ({ title: "Status", rows: [["Confirmed", "an independent refuter traced the code and agreed"], ["Downgraded", "the severity was lowered after verification"], ["Upgraded", "the severity was raised after verification"], ["Refuted", "found not exploitable"], ["Unverified", "not independently checked"]] }),
+  component: () => ({ title: "Component", body: "The part of the system where the issue lives." }),
+  deployments: () => ({ title: "Deployment", body: "Where the issue applies as deployed on the review date.", rows: (DATA.meta.deployments || []).map(d => [d.label, ""]) }),
+};
+function helpContent(key) {
+  if (key.startsWith("vector:")) {
+    const parts = parseVector(key.slice(7));
+    return { title: "CVSS vector", rows: parts.map(p => [`${p.k}:${p.v}`, `${p.name}: ${p.label}${p.desc ? ", " + p.desc : ""}`, p.level]) };
+  }
+  return HELP[key] ? HELP[key]() : null;
+}
+
+function App() {
+  const route = useRoute();
+  const [section, id] = route.path;
+  let view, title;
+  if (section === "issues" && id) { const f = byId(id); view = html`<${Detail} f=${f} id=${id} query=${route.query} />`; title = f ? `${f.id} ${f.title}` : "Not found"; }
+  else if (section === "issues") { view = html`<${Issues} query=${route.query} />`; title = "All issues"; }
+  else if (section === "section") { const s = DATA.sections.find(x => x.id === id); view = html`<${Section} s=${s} />`; title = s ? s.title : "Not found"; }
+  else { view = html`<${Overview} />`; title = "Executive summary"; }
+  const key = route.path.join("/");
+  useEffect(() => {
+    document.title = `${title} · ${DATA.meta.title}`;
+    const h = document.querySelector("main h1");
+    if (h && route.navigated) h.focus({ preventScroll: true });
+    if (route.navigated) window.scrollTo(0, 0);
+  }, [key]);
+  useEffect(() => { setupTerms(); }, []);
+  return html`
+    <div class="layout">
+      <${Rail} active=${section === "issues" ? "issues" : section === "section" ? "section/" + id : "overview"} />
+      <main id="main" tabindex="-1"><div class="wrap">${view}</div></main>
+    </div>`;
+}
+
+function Rail({ active }) {
+  const item = (href, key, label, n) => html`
+    <li><a href=${href} aria-current=${active === key ? "page" : null}><span>${label}</span>${n != null && html`<span class="n">${n}</span>`}</a></li>`;
+  const byId = Object.fromEntries(DATA.sections.map(s => [s.id, s]));
+  const rest = DATA.sections.filter(s => s.id !== "executive-summary");
+  const groups = (DATA.meta.navGroups && DATA.meta.navGroups.length)
+    ? DATA.meta.navGroups.map(g => ({ title: g.title, sections: g.sections.map(id => byId[id]).filter(Boolean) }))
+    : [{ title: "Report details", sections: rest }];
+  const listed = new Set(groups.flatMap(g => g.sections.map(s => s.id)));
+  const missing = rest.filter(s => !listed.has(s.id));
+  if (missing.length) groups.push({ title: "More", sections: missing });
+  return html`
+    <nav class="rail" aria-label="Report">
+      <div class="eyebrow">Security review</div>
+      <div class="title">${DATA.meta.title}</div>
+      <div class="meta">${formatDate(DATA.meta.date)}</div>
+      <ul class="top">
+        ${item("#/", "overview", "Executive summary")}
+        ${item("#/issues", "issues", "All issues", DATA.findings.length)}
+      </ul>
+      ${groups.map((g, i) => html`
+        <h2 id=${"nav-g" + i}>${g.title}</h2>
+        <ul aria-labelledby=${"nav-g" + i}>${g.sections.map(s => item(`#/section/${s.id}`, `section/${s.id}`, s.title))}</ul>`)}
+    </nav>`;
+}
+
+function Overview() {
+  const exec = DATA.sections.find(s => s.id === "executive-summary");
+  const top = DATA.findings.filter(f => SEV_RANK[f.severity] >= SEV_RANK.Medium).sort(compare(DEFAULT_SORT));
+  return html`
+    <h1 tabindex="-1">${DATA.meta.title}</h1>
+    <p class="lede">${DATA.meta.system} · ${DATA.meta.organisation} · ${formatDate(DATA.meta.date)}</p>
+    <${Stats} />
+    ${exec && html`<div class="prose measure"><${Html} value=${exec.html} /></div>`}
+    ${top.length > 0 && html`
+      <h2>Medium and higher</h2>
+      <${IssueTable} rows=${top} filters=${null} />`}`;
+}
+
+function Stats() {
+  return html`
+    <div class="stats" role="group" aria-label="Issues by severity">
+      <div class="risk" data-sev=${DATA.meta.overallRisk}><span class="lab">Overall risk</span><span class="val">${DATA.meta.overallRisk}</span></div>
+      ${SEVERITIES.map(s => html`
+        <a class="stat" data-sev=${s} href=${`#/issues?severity=${s}`}>
+          <span class="num">${DATA.counts[s] || 0}</span><span class="lab">${s}</span>
+        </a>`)}
+    </div>`;
+}
+
+function Issues({ query }) {
+  const filters = readFilters(query);
+  const rows = useMemo(() => applyFilters(DATA.findings, filters), [JSON.stringify(filters)]);
+  const active = filters.q || COLUMNS.some(c => filters[c.key]);
+  return html`
+    <h1 tabindex="-1">All issues</h1>
+    <div class="search" role="search">
+      <label class="visually-hidden" for="filter-q">Search issues</label>
+      <${TextFilter} id="filter-q" value=${filters.q} onChange=${(v) => go("#/issues" + writeFilters({ ...filters, q: v }))} placeholder="Search ID, title, component, CWE, summary, affected code" />
+    </div>
+    <div class="toolbar">
+      <span aria-live="polite">${rows.length} of ${DATA.findings.length} issues</span>
+      ${active && html`<button class="linkbtn" onClick=${() => go("#/issues" + writeFilters({ sort: filters.sort, dir: filters.dir }))}>Clear filters</button>`}
+    </div>
+    <${IssueTable} rows=${rows} filters=${filters} />`;
+}
+
+function IssueTable({ rows, filters }) {
+  const interactive = filters != null;
+  const qs = interactive ? writeFilters(filters) : "";
+  const update = (patch) => go("#/issues" + writeFilters({ ...filters, ...patch }));
+  const sortBy = (key) => update({ sort: key, dir: filters.sort === key && filters.dir === "desc" ? "asc" : "desc" });
+  const ariaSort = (key) => !interactive ? null : filters.sort === key ? (filters.dir === "asc" ? "ascending" : "descending") : "none";
+  return html`
+    <table class="issues">
+      <caption class="visually-hidden">Issues${interactive ? ", sortable and filterable by column" : ""}</caption>
+      <colgroup>${COLUMNS.map(c => html`<col class=${c.opt ? "opt" : ""} style=${c.width === "auto" ? "" : `width:${c.width}`} />`)}</colgroup>
+      <thead>
+        <tr class="labels">
+          ${COLUMNS.map(c => html`
+            <th scope="col" class=${[c.opt && "opt", c.num && "num"].filter(Boolean).join(" ")} aria-sort=${c.nosort ? null : ariaSort(c.key)}>
+              <span class="thc">
+              ${interactive && !c.nosort
+                ? html`<button class="sort" onClick=${() => sortBy(c.key)}>${c.label}<${SortIcon} dir=${filters.sort === c.key ? filters.dir : null} /></button>`
+                : html`<span class="sort" style="cursor:default">${c.label}</span>`}
+              ${c.help && html`<${Help} k=${c.help} label=${c.label} />`}
+              </span>
+            </th>`)}
+        </tr>
+        ${interactive && html`
+          <tr class="filters">
+            ${COLUMNS.map(c => html`<th class=${[c.opt && "opt", c.num && "num"].filter(Boolean).join(" ")}><${ColumnFilter} c=${c} value=${filters[c.key]} onChange=${(v) => update({ [c.key]: v })} /></th>`)}
+          </tr>`}
+      </thead>
+      <tbody>
+        ${rows.length === 0 && html`<tr><td colspan=${COLUMNS.length} class="empty">No issues match these filters.</td></tr>`}
+        ${rows.map(f => html`
+          <tr onClick=${(e) => { if (!e.target.closest("a")) go(`#/issues/${f.id}${qs}`); }}>
+            <td class="idc">${f.id}</td>
+            <td class="title"><a href=${`#/issues/${f.id}${qs}`}>${f.title}</a></td>
+            <td><span class="sev" data-sev=${f.severity}>${f.severity}</span></td>
+            <td class="num">${f.cvss.toFixed(1)}</td>
+            <td class="opt"><${VectorChips} vector=${f.vector} /></td>
+            <td class="opt">${f.status}</td>
+            <td class="opt muted">${f.component}</td>
+            <td class="opt muted">${f.deployments.map(d => DEPLOY[d] || d).join(", ") || "None today"}</td>
+          </tr>`)}
+      </tbody>
+    </table>`;
+}
+
+function ColumnFilter({ c, value, onChange }) {
+  const id = `filter-${c.key}`;
+  const label = html`<label class="visually-hidden" for=${id}>Filter by ${c.label.toLowerCase()}</label>`;
+  if (c.filter === "none") return null;
+  if (c.filter === "text") {
+    return html`${label}<${TextFilter} id=${id} value=${value} onChange=${onChange} placeholder="Filter" />`;
+  }
+  if (c.filter === "multi") {
+    const options = c.options().map(o => [o, (c.labels && c.labels[o]) || o]);
+    return html`<${MultiSelect} id=${id} label=${c.label} options=${options} value=${value ? value.split(",") : []} onChange=${(vals) => onChange(vals.join(","))} />`;
+  }
+  const options = c.filter === "cvss" ? CVSS_MIN : [["", "All"], ...c.options().map(o => [o, (c.labels && c.labels[o]) || o])];
+  return html`${label}
+    <select id=${id} class="filter" value=${value || ""} onChange=${(e) => onChange(e.target.value)}>
+      ${options.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
+    </select>`;
+}
+
+function MultiSelect({ id, label, options, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const button = useRef(null);
+  const selected = new Set(value);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => { if (root.current && !root.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); button.current && button.current.focus(); } };
+    document.addEventListener("pointerdown", onDown);
+    root.current.addEventListener("keydown", onKey);
+    const first = root.current.querySelector("input");
+    if (first) first.focus();
+    const node = root.current;
+    return () => { document.removeEventListener("pointerdown", onDown); node.removeEventListener("keydown", onKey); };
+  }, [open]);
+  const toggle = (v) => {
+    const next = new Set(selected);
+    next.has(v) ? next.delete(v) : next.add(v);
+    onChange(options.map(([o]) => o).filter(o => next.has(o)));
+  };
+  const labelOf = Object.fromEntries(options);
+  const summary = value.length === 0 ? "All" : value.length === 1 ? labelOf[value[0]] || value[0] : `${value.length} selected`;
+  return html`
+    <div class="ms" ref=${root} onFocusOut=${(e) => { if (open && root.current && !root.current.contains(e.relatedTarget)) setOpen(false); }}>
+      <button type="button" id=${id} ref=${button} class=${"filter ms-button" + (value.length ? " active" : "")}
+        aria-expanded=${open ? "true" : "false"} aria-controls=${id + "-panel"}
+        aria-label=${`Filter by ${label.toLowerCase()}: ${summary}`} onClick=${() => setOpen(!open)}>
+        <span class="ms-text">${summary}</span>
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
+      </button>
+      ${open && html`
+        <div class="ms-panel" id=${id + "-panel"} role="group" aria-label=${`${label} options`}>
+          ${options.map(([v, l]) => html`
+            <label class="ms-option">
+              <input type="checkbox" checked=${selected.has(v)} onChange=${() => toggle(v)} />
+              ${label === "Severity" ? html`<span class="sev" data-sev=${v}>${l}</span>` : html`<span>${l}</span>`}
+            </label>`)}
+          <div class="ms-actions">
+            <button type="button" class="linkbtn" onClick=${() => onChange([])} disabled=${value.length === 0}>Clear</button>
+            <button type="button" class="linkbtn" onClick=${() => { setOpen(false); button.current && button.current.focus(); }}>Done</button>
+          </div>
+        </div>`}
+    </div>`;
+}
+
+function Help({ k, label }) {
+  return html`<button type="button" class="help" data-help=${k} aria-label=${`About ${label}`} aria-expanded="false"><span aria-hidden="true">?</span></button>`;
+}
+
+function VectorChips({ vector }) {
+  const parts = parseVector(vector);
+  if (!parts.length) return html`<span class="muted">Not applicable</span>`;
+  const text = parts.map(p => `${p.name} ${p.label}`).join(", ");
+  return html`<span class="vchips" role="img" aria-label=${`CVSS vector: ${text}`}>
+    ${parts.map(p => html`<span class=${"vchip lv-" + p.level} title=${`${p.name}: ${p.label}`}>${p.k}:${p.v}</span>`)}
+  </span>`;
+}
+
+function TextFilter({ id, value, onChange, placeholder }) {
+  const [draft, setDraft] = useState(value || "");
+  const timer = useRef(0);
+  useEffect(() => { if ((value || "") !== draft && document.activeElement.id !== id) setDraft(value || ""); }, [value]);
+  return html`<input id=${id} class="filter" type="search" value=${draft} placeholder=${placeholder}
+    onInput=${(e) => { const v = e.target.value; setDraft(v); clearTimeout(timer.current); timer.current = setTimeout(() => onChange(v), 160); }} />`;
+}
+
+function SortIcon({ dir }) {
+  const d = dir === "asc" ? "M5 1 L9 7 L1 7 Z" : dir === "desc" ? "M5 9 L9 3 L1 3 Z" : "M5 0 L8 4 L2 4 Z M5 10 L8 6 L2 6 Z";
+  return html`<svg viewBox="0 0 10 10" aria-hidden="true"><path d=${d} fill="currentColor" /></svg>`;
+}
+
+function Detail({ f, id, query }) {
+  const filters = readFilters(query);
+  const list = applyFilters(DATA.findings, filters);
+  const idx = list.findIndex(x => x.id === id);
+  const qs = writeFilters(filters);
+  const prev = idx > 0 ? list[idx - 1] : null;
+  const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target !== document.body && !e.target.matches("main, h1")) return;
+      if (e.key === "ArrowLeft" && prev) go(`#/issues/${prev.id}${qs}`);
+      if (e.key === "ArrowRight" && next) go(`#/issues/${next.id}${qs}`);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [id, qs]);
+  if (!f) return html`<h1 tabindex="-1">Issue not found</h1><p><a href="#/issues">All issues</a></p>`;
+  const navLink = (target, label, rel) => target
+    ? html`<a class="btn" href=${`#/issues/${target.id}${qs}`} rel=${rel} aria-label=${`${label}: ${target.id}`}>${label}</a>`
+    : html`<span class="btn" aria-disabled="true">${label}</span>`;
+  const sec = (title, value) => value ? html`<section class="fs measure" aria-label=${title}><h2>${title}</h2><div class="prose"><${Html} value=${value} /></div></section>` : null;
+  const v = f.verification;
+  return html`
+    <div class="crumbs">
+      <a href=${"#/issues" + qs}>All issues${idx >= 0 ? ` · ${idx + 1} of ${list.length}` : ""}</a>
+      <span class="nav">${navLink(prev, "Previous", "prev")} ${navLink(next, "Next", "next")}</span>
+    </div>
+    <div class="id">${f.id}</div>
+    <h1 tabindex="-1">${f.title}</h1>
+    <${Facts} f=${f} />
+    ${sec("Summary", f.html.summary)}
+    ${f.labelNote && html`<p class="note prose-width">${f.labelNote}</p>`}
+    ${sec("Impact", f.html.impact)}
+    ${sec("Preconditions", f.html.preconditions)}
+    ${sec("Attack narrative", f.html.attack)}
+    ${f.evidence && html`
+      <section class="fs prose-width" aria-label="Evidence from code"><h2>Evidence from code</h2>
+        ${f.evidence.snippets.map(s => html`<${Snippet} s=${s} />`)}
+        ${f.html.evidenceNotes && html`<div class="prose"><${Html} value=${f.html.evidenceNotes} /></div>`}
+      </section>`}
+    ${sec("Affected code", f.html.affectedCode)}
+    ${sec("Remediation", f.html.remediation)}
+    <section class="fs prose-width" aria-label="Verification"><h2>Verification</h2>
+      ${v ? html`<p><strong>${v.verdict}</strong> by an independent refuter.</p><div class="prose"><${Html} value=${f.html.verificationSummary} /></div>
+               ${f.html.verificationCorrections && html`<div class="prose note"><${Html} value=${f.html.verificationCorrections} /></div>`}`
+          : html`<p class="note">Not independently verified.</p>`}
+    </section>
+    ${f.references && f.references.length > 0 && html`
+      <section class="fs prose-width" aria-label="References"><h2>References</h2>
+        <ul class="prose">${f.references.map(r => html`<li><a href=${r.url} rel="noopener noreferrer">${r.title}</a></li>`)}</ul>
+      </section>`}`;
+}
+
+function Facts({ f }) {
+  const deps = f.deployments.map(d => DEPLOY[d] || d).join(", ") || "None today";
+  return html`
+    <div class="facts" data-sev=${f.severity}>
+      <div class="sevpanel">
+        <div class="sevname">${f.severity}</div>
+        <div class="score">${f.cvss.toFixed(1)}</div>
+        <div class="scorelab">CVSS 3.1 base score</div>
+      </div>
+      <dl>
+        <div><dt>Status</dt><dd>${f.status}${f.originalSeverity && f.originalSeverity !== f.severity ? ` (was ${f.originalSeverity})` : ""}</dd></div>
+        <div><dt>CWE</dt><dd>${f.cwe.length ? f.cwe.map((c, i) => html`${i ? ", " : ""}<a href=${`https://cwe.mitre.org/data/definitions/${c.id}.html`} rel="noopener noreferrer" title=${c.name}>CWE-${c.id}</a>`) : "None"}</dd></div>
+        <div><dt>Deployments</dt><dd>${deps}${f.severityByDeploymentText ? html`<div class="note">${f.severityByDeploymentText}</div>` : ""}</dd></div>
+        <div><dt>Component</dt><dd>${f.component}</dd></div>
+        <div><dt>Roadmap</dt><dd>${f.roadmap ? html`<a href="#/section/roadmap">${ROADMAP[f.roadmap] || f.roadmap}</a>` : "None"}${f.effort ? `, effort ${f.effort}` : ""}</dd></div>
+        <div><dt>Vector ${f.vector && html`<${Help} k=${"vector:" + f.vector} label="this vector" />`}</dt><dd><${VectorChips} vector=${f.vector} /></dd></div>
+      </dl>
+    </div>`;
+}
+
+function Snippet({ s }) {
+  const lines = s.code.split("\n");
+  const where = s.ref ? `${s.file} · ${s.ref}` : s.file;
+  return html`
+    <figure class="code">
+      <figcaption><span>${where}</span><span>lines ${s.startLine}–${s.startLine + lines.length - 1}</span></figcaption>
+      <pre aria-label=${`Code from ${where}, starting at line ${s.startLine}`}>${lines.map((l, i) => html`<span class="ln" aria-hidden="true">${s.startLine + i}</span><code class="src">${l || " "}</code>`)}</pre>
+    </figure>`;
+}
+
+function Section({ s }) {
+  if (!s) return html`<h1 tabindex="-1">Section not found</h1>`;
+  return html`<h1 tabindex="-1">${s.title}</h1><div class="prose measure section-body"><${Html} value=${s.html} /></div>`;
+}
+
+function Html({ value }) {
+  return html`<div dangerouslySetInnerHTML=${{ __html: value }} />`;
+}
+
+function setupTerms() {
+  const tip = document.getElementById("term-tip");
+  let current = null, hideTimer = 0, pinned = false;
+  const show = (btn, pin) => {
+    clearTimeout(hideTimer);
+    const t = btn.dataset.term ? DATA.glossary[btn.dataset.term] : null;
+    const hc = btn.dataset.help ? helpContent(btn.dataset.help) : null;
+    if (!t && !hc) return;
+    if (current && current !== btn) current.setAttribute("aria-expanded", "false");
+    current = btn; pinned = pin || pinned;
+    tip.innerHTML = "";
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    if (t) tip.append(el("strong", null, t.term), el("span", null, t.definition));
+    else {
+      tip.append(el("strong", null, hc.title));
+      if (hc.body) tip.append(el("p", null, hc.body));
+      if (hc.rows && hc.rows.length) {
+        const dl = el("dl", "tip-rows");
+        for (const [k, v, lv] of hc.rows) { const dt = el("dt", lv ? "vchip lv-" + lv : null, k); dl.append(dt, el("dd", null, v)); }
+        tip.append(dl);
+      }
+      if (hc.legend) {
+        const lg = el("div", "tip-legend");
+        for (const lv of ["hi", "mid", "lo", "no"]) { const item = el("span"); item.append(el("span", "sw sw-" + lv), document.createTextNode(LEVEL_TEXT[lv])); lg.append(item); }
+        tip.append(lg);
+      }
+    }
+    tip.hidden = false;
+    btn.setAttribute("aria-describedby", "term-tip");
+    btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect();
+    const w = Math.min(btn.dataset.help ? 380 : 320, window.innerWidth - 24);
+    tip.style.maxWidth = w + "px";
+    const left = Math.max(12, Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - w - 12));
+    tip.style.left = left + "px";
+    tip.style.top = (r.bottom + window.scrollY + 8) + "px";
+  };
+  const hide = (now) => {
+    clearTimeout(hideTimer);
+    const run = () => {
+      if (!current) return;
+      tip.hidden = true; current.setAttribute("aria-expanded", "false"); current.removeAttribute("aria-describedby");
+      current = null; pinned = false;
+    };
+    now ? run() : (hideTimer = setTimeout(run, 180));
+  };
+  document.addEventListener("pointerover", (e) => { const b = e.target.closest(".term, .help"); if (b) show(b); else if (e.target.closest("#term-tip")) clearTimeout(hideTimer); });
+  document.addEventListener("pointerout", (e) => { if ((e.target.closest(".term, .help") || e.target.closest("#term-tip")) && !pinned) hide(false); });
+  document.addEventListener("focusin", (e) => { const b = e.target.closest(".term, .help"); if (b) show(b); else if (current) hide(true); });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".term, .help");
+    if (b) { e.preventDefault(); if (current === b && pinned) hide(true); else show(b, true); }
+    else if (!e.target.closest("#term-tip") && current) hide(true);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && current) { const b = current; hide(true); b.focus(); } });
+  window.addEventListener("hashchange", () => hide(true));
+}
+
+function useRoute() {
+  const [state, setState] = useState({ hash: location.hash, navigated: false });
+  useEffect(() => {
+    const on = () => setState({ hash: location.hash, navigated: true });
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const [p, q = ""] = state.hash.replace(/^#\/?/, "").split("?");
+  return { path: p.split("/").filter(Boolean).map(decodeURIComponent), query: Object.fromEntries(new URLSearchParams(q)), navigated: state.navigated };
+}
+
+function go(href) {
+  if (location.hash === href) return;
+  const keep = document.activeElement && document.activeElement.classList.contains("filter") ? document.activeElement.id : null;
+  if (keep && location.hash.startsWith("#/issues") && !/^#\/issues\/./.test(href)) {
+    history.replaceState(null, "", href);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    setTimeout(() => { const el = document.getElementById(keep); if (el) el.focus(); }, 0);
+    return;
+  }
+  location.hash = href;
+}
+
+function readFilters(q) {
+  const f = { q: q.q || "", sort: q.sort || DEFAULT_SORT.sort, dir: q.dir || DEFAULT_SORT.dir };
+  for (const c of COLUMNS) f[c.key] = q[c.key] || "";
+  return f;
+}
+
+function writeFilters(f) {
+  const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
+  for (const c of COLUMNS) if (f[c.key]) p.set(c.key, f[c.key]);
+  if (f.sort && !(f.sort === DEFAULT_SORT.sort && f.dir === DEFAULT_SORT.dir)) { p.set("sort", f.sort); p.set("dir", f.dir); }
+  const s = p.toString();
+  return s ? "?" + s : "";
+}
+
+function applyFilters(all, f) {
+  const has = (hay, needle) => hay.toLowerCase().includes(needle.trim().toLowerCase());
+  const words = (f.q || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return all.filter(x =>
+    words.every(w => x.globalText.includes(w)) &&
+    (!f.id || has(x.id, f.id)) &&
+    (!f.title || has(x.searchText, f.title)) &&
+    (!f.severity || f.severity.split(",").includes(x.severity)) &&
+    (!f.cvss || x.cvss >= parseFloat(f.cvss)) &&
+    (!f.status || f.status.split(",").includes(x.status)) &&
+    (!f.component || has(x.component, f.component)) &&
+    (!f.deployments || f.deployments.split(",").some(d => x.deployments.includes(d)))
+  ).sort(compare(f));
+}
+
+function compare({ sort, dir }) {
+  const sign = dir === "asc" ? 1 : -1;
+  const tie = (a, b) => a.id.localeCompare(b.id, undefined, { numeric: true });
+  return (a, b) => {
+    if (sort === "severity") return sign * ((SEV_RANK[a.severity] - SEV_RANK[b.severity]) || (a.cvss - b.cvss)) || tie(a, b);
+    if (sort === "cvss") return sign * (a.cvss - b.cvss) || tie(a, b);
+    if (sort === "id") return sign * tie(a, b);
+    const va = sort === "deployments" ? a.deployments.join(",") : String(a[sort] || "");
+    const vb = sort === "deployments" ? b.deployments.join(",") : String(b[sort] || "");
+    return sign * va.localeCompare(vb) || tie(a, b);
+  };
+}
+
+function byId(id) { return DATA.findings.find(x => x.id === id); }
+
+function formatDate(iso) {
+  if (!iso) return "";
+  return new Date(iso + "T00:00:00").toLocaleDateString(DATA.meta.locale || "en", { day: "numeric", month: "long", year: "numeric" });
+}
+
+render(html`<${App} />`, document.getElementById("app"));
+</script>
+</body>
+</html>
