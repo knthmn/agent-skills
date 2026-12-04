@@ -10,6 +10,8 @@ Outputs REPORT.pdf, REPORT.html and REPORT.md (plain Markdown, used for cold rea
 Run `check.py data` first: it merges report/data/parts/*.json into findings.json and validates the data.
 
 <data> holds meta.json, findings.json, glossary.json and sections/*.md (see references/report-data.md).
+The build computes each deployment's full Environmental vector, score and band from the finding's Base
+vector, the deployment requirements in meta.json and the finding's modified metrics.
 <assets> is the directory filled by fetch_assets.sh (fonts/ and vendor/).
 Requires pandoc and typst on PATH. Typst downloads the codly package on first use.
 """
@@ -27,9 +29,10 @@ sys.dont_write_bytecode = True
 
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
-from common import SEVERITIES, STATUSES  # noqa: E402
+from common import SEVERITIES, STATUSES, deployment_requirements  # noqa: E402
+from cvss31 import headline, scores_by_deployment  # noqa: E402
 
-PROSE = ["summary", "preconditions", "impact", "attack", "affectedCode", "remediation", "labelNote"]
+PROSE = ["summary", "preconditions", "impact", "attack", "affectedCode", "remediation"]
 EXTRA = ["evidenceNotes", "verificationSummary", "verificationCorrections"]
 REQUIRED = ["id", "title", "severity", "cvss", "status", "component", "summary"]
 MARK = "QQSPLIT{}QQ"
@@ -81,12 +84,21 @@ def load(data_dir):
     for f in findings:
         f["component"] = (f.get("component") or "").replace("`", "")
         f["cvss"] = float(f.get("cvss") or 0)
-        f.setdefault("vector", "")
-        f["vector"] = f["vector"] or ""
+        f["baseCvss"] = float(f.get("baseCvss") or 0)
+        f["vector"] = f.get("vector") or ""
         f["cwe"] = f.get("cwe") or []
         f["deployments"] = f.get("deployments") or []
-        f["severityByDeployment"] = f.get("severityByDeployment") or {}
+        f["environments"] = f.get("environments") if isinstance(f.get("environments"), dict) else {}
+        f["reproducedOn"] = f.get("reproducedOn") or ""
     validate(meta, findings, glossary)
+    labels = {d["key"]: d.get("label") or d["key"] for d in meta.get("deployments", [])}
+    requirements = deployment_requirements(meta.get("deployments", []))
+    for f in findings:
+        envs = {k: str((f["environments"].get(k) or {}).get("modified") or "").strip() for k in f["deployments"]}
+        f["scores"] = [{**sc, "label": labels.get(sc["key"], sc["key"]), "note": str((f["environments"].get(sc["key"]) or {}).get("note") or "").strip()}
+                       for sc in scores_by_deployment(f["vector"], envs, requirements)]
+        on = f["reproducedOn"]
+        f["reproducedText"] = "" if not on else "Reproduced on a local instance." if on == "local" else f"Reproduced on {labels.get(on, on)}."
     order = meta.get("sectionOrder") or sorted(p.stem for p in (data_dir / "sections").glob("*.md"))
     appendices = set(meta.get("appendices", []))
     titles = meta.get("sectionTitles", {})
@@ -129,6 +141,22 @@ def validate(meta, findings, glossary):
                     for key in ["file", "startLine", "code"]:
                         if s.get(key) in (None, ""):
                             problems.append(f"{fid}: evidence snippet missing {key}")
+    try:
+        requirements = deployment_requirements(meta.get("deployments", []))
+    except ValueError as e:
+        problems.append(f"meta.json deployments: {e}")
+        requirements = {}
+    for f in findings:
+        envs = {k: str((f["environments"].get(k) or {}).get("modified") or "").strip() for k in f["deployments"]}
+        if f["vector"] and list(f["environments"]) != f["deployments"]:
+            problems.append(f"{f.get('id', '?')}: environments keys must equal deployments")
+        try:
+            sev, top = headline(f["vector"], envs, requirements)
+        except ValueError as e:
+            problems.append(f"{f.get('id', '?')}: {e}")
+            continue
+        if f.get("severity") != sev or abs(f["cvss"] - top) > 0.001:
+            problems.append(f"{f.get('id', '?')}: severity and cvss must be the highest Environmental score ({sev}, {top}); run check.py data")
     for g in meta.get("navGroups", []):
         if not isinstance(g, dict) or not g.get("title") or not isinstance(g.get("sections"), list):
             problems.append(f"meta.json: navGroups entry needs title and sections: {g}")
@@ -148,6 +176,8 @@ def collect_markdown(report):
         v = f.get("verification") or {}
         items[f"f:{f['id']}:verificationSummary"] = v.get("summary") or ""
         items[f"f:{f['id']}:verificationCorrections"] = v.get("corrections") or ""
+        for sc in f["scores"]:
+            items[f"f:{f['id']}:env:{sc['key']}"] = sc["note"]
     for s in report["sections"]:
         items[f"s:{s['id']}"] = s["md"]
     return items
@@ -261,13 +291,12 @@ def write_viewer(report, as_html, assets, target):
         rendered = {}
         for field in PROSE + EXTRA:
             value = as_html.get(f"f:{fid}:{field}", "")
-            rendered[field] = wrap_tables(ids.link(linker.link(value, seen), fid)) if field != "labelNote" else strip_tags(value)
-        by_dep = f["severityByDeployment"]
-        split = ", ".join(f"{v} on {dep_labels.get(k, k)}" for k, v in by_dep.items()) if len(set(by_dep.values())) > 1 else ""
-        entry = {k: f.get(k) for k in ["id", "title", "severity", "cvss", "vector", "status", "originalSeverity", "component", "area", "roadmap", "effort", "raisedBy", "references", "verification", "cwe", "deployments"]}
+            rendered[field] = wrap_tables(ids.link(linker.link(value, seen), fid))
+        for sc in f["scores"]:
+            rendered["env:" + sc["key"]] = ids.link(as_html.get(f"f:{fid}:env:{sc['key']}", ""), fid)
+        entry = {k: f.get(k) for k in ["id", "title", "severity", "cvss", "baseCvss", "vector", "status", "originalSeverity", "component", "area", "roadmap", "effort", "raisedBy", "references", "verification", "cwe", "deployments", "reproducedText"]}
         entry.update({
-            "labelNote": rendered.pop("labelNote"),
-            "severityByDeploymentText": split,
+            "scores": [{k: sc[k] for k in ["key", "label", "modified", "vector", "score", "band"]} for sc in f["scores"]],
             "evidence": f.get("evidence"),
             "html": rendered,
             "searchText": " ".join([fid, f["title"], f.get("summary") or ""]).lower(),
@@ -409,15 +438,21 @@ def markdown_report(report):
     for s in main:
         out += [f"# {s['title']}", "", s["md"].strip(), ""]
         if s["id"] == "scope-and-method":
-            out += ["# Issues summary", "", "| ID | Issue | Severity | CVSS | Status |", "|---|---|---|---|---|"]
-            out += [f"| {f['id']} | {f['title']} | {f['severity']} | {f['cvss']:.1f} | {f['status']} |" for f in ranked] + [""]
+            out += ["# Issues summary", "", "Severity and CVSS are the highest Environmental score across the deployments an issue affects.", "",
+                    "| ID | Issue | Severity | CVSS | Base | Per deployment | Status |", "|---|---|---|---|---|---|---|"]
+            for f in ranked:
+                bands = ", ".join(sc["label"] + " " + sc["band"] for sc in f["scores"]) or "Not scored"
+                out.append(f"| {f['id']} | {f['title']} | {f['severity']} | {f['cvss']:.1f} | {f['baseCvss']:.1f} | {bands} | {f['status']} |")
+            out.append("")
             out += ["# Issues in detail", ""]
             for f in ranked:
+                base = f"Base score {f['baseCvss']:.1f}, `{f['vector']}`" if f["vector"] else "Not scored: refuted" if f["status"] == "Refuted" else "Not scored: no security impact on its own"
                 out += [f"## {f['id']}: {f['title']}", "",
-                        f"Severity {f['severity']}, CVSS {f['cvss']:.1f} {f.get('vector') or ''}, status {f['status']}, "
-                        f"deployments {', '.join(deps.get(d, d) for d in f['deployments']) or 'none today'}, component {f['component']}.", ""]
-                if f.get("labelNote"):
-                    out += [f["labelNote"], ""]
+                        f"Severity {f['severity']} (highest Environmental score {f['cvss']:.1f}). {base}. Status {f['status']}. "
+                        f"Deployments {', '.join(deps.get(d, d) for d in f['deployments']) or 'none today'}. Component {f['component']}.", ""]
+                if f["scores"]:
+                    out += ["| Deployment | Severity | Environmental score | Vector | Note |", "|---|---|---|---|---|"]
+                    out += [f"| {sc['label']} | {sc['band']} | {sc['score']:.1f} | `{sc['vector']}` | {' '.join(sc['note'].split()) or 'No modified metrics'} |" for sc in f["scores"]] + [""]
                 for label, key in [("Summary", "summary"), ("Impact", "impact"), ("Preconditions", "preconditions"), ("Attack narrative", "attack"), ("Affected code", "affectedCode"), ("Remediation", "remediation")]:
                     if f.get(key):
                         out += [f"### {label}", "", f[key].strip(), ""]
@@ -427,7 +462,8 @@ def markdown_report(report):
                     for sn in ev["snippets"]:
                         out += [f"`{sn['file']}`{' at ' + sn['ref'] if sn.get('ref') else ''}, from line {sn['startLine']}:", "", f"```{sn.get('lang', '')}", sn["code"], "```", ""]
                 v = f.get("verification")
-                out += ["### Verification", "", f"{v['verdict']} by an independent refuter. {v.get('summary', '')}" if v else "Not independently verified.", ""]
+                text = f"{v['verdict']} by an independent refuter. {v.get('summary', '')}" if v else "Not checked by an independent refuter." if f["reproducedText"] else "Not independently verified."
+                out += ["### Verification", "", (text + " " + f["reproducedText"]).strip(), ""]
     for i, s in enumerate(appendix):
         out += [f"# Appendix {chr(65 + i)}: {s['title']}", "", s["md"].strip(), ""]
     if report["glossary"]:
@@ -454,13 +490,15 @@ def typst_data(report, as_typst):
     lines.append("#let findings = (")
     for f in report["findings"]:
         fid = f["id"]
-        plain = {k: f.get(k) for k in ["id", "title", "severity", "cvss", "vector", "status", "originalSeverity", "component", "roadmap", "effort", "cwe", "deployments", "severityByDeployment"]}
+        plain = {k: f.get(k) for k in ["id", "title", "severity", "cvss", "baseCvss", "vector", "status", "originalSeverity", "component", "roadmap", "effort", "cwe", "deployments", "reproducedText"]}
         plain["references"] = [{"title": r.get("title", r.get("url", "")), "url": r["url"]} for r in (f.get("references") or []) if isinstance(r, dict) and re.match(r"https?://", r.get("url", ""))]
         v = f.get("verification")
         plain["verification"] = {"verdict": v.get("verdict") or ""} if v else None
         ev = f.get("evidence")
         plain["evidence"] = {"snippets": [{"file": s["file"], "ref": s.get("ref") or "", "startLine": int(s["startLine"]), "lang": s.get("lang") or "", "code": s["code"]} for s in ev["snippets"]]} if ev else None
         body = [f"{tstr(k)}: {tval(val)}" for k, val in plain.items()]
+        scores = [f"({', '.join(f'{tstr(k)}: {tval(sc[k])}' for k in ['key', 'label', 'modified', 'vector', 'score', 'band'])}, note: {tcontent(as_typst.get(f'f:{fid}:env:' + sc['key'], ''))})" for sc in f["scores"]]
+        body.append(f"scores: ({', '.join(scores)}{',' if len(scores) == 1 else ''})")
         for field in PROSE + EXTRA:
             body.append(f"{tkey(field)}: {tcontent(as_typst.get(f'f:{fid}:{field}', ''))}")
         lines.append("  (" + ", ".join(body) + "),")
@@ -499,10 +537,6 @@ def tstr(s):
 
 def tcontent(markup):
     return "[" + markup + "\n]" if markup.strip() else "none"
-
-
-def strip_tags(s):
-    return re.sub(r"<[^>]+>", "", s).strip()
 
 
 def read_json(path):

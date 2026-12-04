@@ -3,12 +3,16 @@
 
   make_tasks.py --config <review>/review.json <phase>
 
-Phases: review, triage, dedupe, refute, refute2, data, coldread, coldfix, compare.
+Phases: review, triage, dedupe, refute, refute2, verify, data, coldread, coldfix, compare.
 Writes <review>/tasks/<phase>/<agent>.md (the complete first message for one agent) and
 <review>/tasks/<phase>/manifest.tsv (name, kind, model, task file, output file). Start one agent per
 manifest line with the model given, using the task file content as its first message. The review phase also writes
 <review>/brief/BRIEF.md. Pilot mode (review.json "mode": "pilot") limits reviewers, analysts and
 refuters to the "pilot" settings.
+The verify phase is opt-in. It runs after refutation and finalize_index.py, and it is skipped when review.json
+"verify.mode" is "none". It selects findings that are not Refuted and whose headline severity is Medium or
+higher, plus findings where the two refuter rounds disagreed, in batches of about 3, and writes
+verify/batches.tsv. Each verifier tests only the targets in review.json "verify".
 """
 import argparse
 import csv
@@ -21,23 +25,29 @@ import sys
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import natural, roadmap_groups, slug, todo_fields, worktree_problem  # noqa: E402
+from common import SEVERITIES, deployment_requirements, natural, roadmap_groups, slug, todo_fields, verify_problems, verify_targets, worktree_problem  # noqa: E402
 
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 PROMPTS = SKILL / "references" / "prompts"
 RANGE_SIZE = 24
 REFUTE_BATCH = 5
+VERIFY_BATCH = 3
+PHASES = ["review", "triage", "dedupe", "refute", "refute2", "verify", "data", "coldread", "coldfix", "compare"]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
-    ap.add_argument("phase", choices=["review", "triage", "dedupe", "refute", "refute2", "data", "coldread", "coldfix", "compare"])
+    ap.add_argument("phase", choices=PHASES)
     args = ap.parse_args()
     cfg = json.loads(pathlib.Path(args.config).read_text())
     todo = todo_fields(cfg)
     if todo:
         sys.exit("review.json still has TODO values: " + ", ".join(todo))
+    try:
+        deployment_requirements(cfg.get("deployments", []))
+    except ValueError as e:
+        sys.exit(f"review.json deployments: {e}")
     review = pathlib.Path(cfg["reviewDir"])
     tasks = globals()[f"phase_{args.phase}"](cfg, review)
     out = review / "tasks" / args.phase
@@ -117,12 +127,12 @@ def phase_refute(cfg, review):
     rows = read_tsv(review / "findings" / "master-index.tsv")
     chosen = [r for r in rows if r["refute"].strip().lower() == "yes"]
     if cfg.get("mode") == "pilot":
-        rank = {s: i for i, s in enumerate(["Critical", "High", "Medium", "Low", "Informational"])}
+        rank = {s: i for i, s in enumerate(SEVERITIES)}
         limit = int(cfg["pilot"].get("maxRefuteBatches", 2)) * REFUTE_BATCH
         chosen = sorted(chosen, key=lambda r: (rank.get(r["severity"].split()[0], 9), -float(r["cvss"] or 0), r["id"]))[:limit]
     chosen.sort(key=lambda r: (r["component"].lower(), r["id"]))
     batches = even_chunks(chosen, REFUTE_BATCH)
-    archive_refute(review)
+    archive(review / "refute")
     (review / "refute" / "master-index.sha256").write_text(file_hash(review / "findings" / "master-index.tsv") + "\n")
     return refute_tasks(cfg, review, batches, "ref", "batches.tsv")
 
@@ -152,6 +162,44 @@ def refute_tasks(cfg, review, batches, prefix, batch_file):
                       "text": fill(read("refuter.md"), cfg, review, IDS=", ".join(r["id"] for r in b), OUTPUT=str(out))})
     if not tasks:
         print(f"no findings need {prefix}; nothing to start")
+    return tasks
+
+
+def phase_verify(cfg, review):
+    mode = (cfg.get("verify") or {}).get("mode", "none")
+    if mode == "none":
+        print("verify.mode is 'none' in review.json: skipping the verify phase (it is opt-in)")
+        return []
+    problems = verify_problems(cfg)
+    if problems:
+        sys.exit("review.json verify block: " + "; ".join(problems))
+    from finalize_index import disagreed_ids
+    rows = read_tsv(review / "findings" / "final-index.tsv")
+    disagreed = set(disagreed_ids(review))
+    chosen = [r for r in rows if r["id"] in disagreed or (r["status"] != "Refuted" and r["severity"] in SEVERITIES[:3])]
+    chosen.sort(key=lambda r: (SEVERITIES.index(r["severity"]) if r["severity"] in SEVERITIES else 9, -float(r["cvss"] or 0), r["id"]))
+    batches = even_chunks(chosen, VERIFY_BATCH)
+    folder = review / "verify"
+    archive(folder)
+    (folder / "poc").mkdir(parents=True, exist_ok=True)
+    with open(folder / "batches.tsv", "w") as fh:
+        fh.write("batch\tids\n")
+        for i, b in enumerate(batches, 1):
+            fh.write(f"ver-{i:02d}\t{' '.join(r['id'] for r in b)}\n")
+    v = cfg["verify"]
+    local, deployed = verify_targets(cfg)
+    tasks = []
+    for i, b in enumerate(batches, 1):
+        name = f"ver-{i:02d}"
+        out = folder / f"{name}.md"
+        tasks.append({"name": name, "kind": "verifier", "output": str(out),
+                      "text": fill(read("verifier.md"), cfg, review, IDS=", ".join(r["id"] for r in b), OUTPUT=str(out), MODE=mode,
+                                   TARGETS=", ".join(f"`{t}`" for t in local) or "none",
+                                   DEPLOYED_TARGETS=", ".join(f"`{t}`" for t in deployed) if mode == "deployed" and deployed else "none",
+                                   AUTHORISATION=v.get("authorisation") or "none", START=v.get("start") or "none",
+                                   ACCOUNTS=v.get("accounts"), RESET=v.get("reset"), POC_DIR=str(folder / "poc"))})
+    if not tasks:
+        print("no findings need verification; nothing to start")
     return tasks
 
 
@@ -207,9 +255,8 @@ def even_chunks(items, size):
     return out
 
 
-def archive_refute(review):
-    folder = review / "refute"
-    folder.mkdir(exist_ok=True)
+def archive(folder):
+    folder.mkdir(parents=True, exist_ok=True)
     old = [p for p in folder.iterdir() if p.is_file()]
     if old:
         n = 1
@@ -218,7 +265,7 @@ def archive_refute(review):
         (folder / f"old-{n}").mkdir()
         for p in old:
             p.rename(folder / f"old-{n}" / p.name)
-        print(f"moved {len(old)} earlier refute files to refute/old-{n}/")
+        print(f"moved {len(old)} earlier files to {folder.name}/old-{n}/")
 
 
 def file_hash(path):
@@ -252,7 +299,7 @@ def fill(template, cfg, review, **extra):
         "BRANCHES": bullets([f"  - `{b['name']}` at `{b['commit'][:9]}`: {b['role']} (`exports/{b['name'].replace('/', '-')}/`)" for b in cfg.get("branches", [])]),
         "RELATED": bullets([f"  - {r['name']} at `{r['path']}`: {r['role']}" for r in cfg.get("relatedRepos", [])]),
         "LIBRARIES": bullets([f"  - {l['name']} {l.get('version', '')} at `{l['path']}`: {l['role']}" for l in cfg.get("libraries", [])]),
-        "DEPLOYMENTS": "; ".join(f"{d['label']} (`{d['key']}`, branch `{d.get('branch', cfg['mainBranch'])}`)" for d in cfg.get("deployments", [])),
+        "DEPLOYMENTS": "; ".join(f"{d['label']} (`{d['key']}`, branch `{d.get('branch', cfg['mainBranch'])}`, requirements `{d.get('requirements', '')}`)" for d in cfg.get("deployments", [])),
         "ROLES": "\n".join(f"- {r}" for r in cfg.get("roles", [])),
         "OFF_LIMITS": ", ".join(cfg.get("offLimits", [])) or "nothing beyond the hard rules",
         "PROJECT_RULES": "\n".join(f"- {r}" for r in cfg.get("projectRules", [])) or "- none recorded",

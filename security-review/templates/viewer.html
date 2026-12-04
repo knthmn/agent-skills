@@ -147,6 +147,12 @@ table.issues td.muted { color: var(--muted); font-size: 13.5px; }
 #term-tip .sw-hi { background: #ff8fa6; } #term-tip .sw-mid { background: #f2c14e; } #term-tip .sw-lo { background: #9db8ff; } #term-tip .sw-no { background: #8a8f99; }
 @media (prefers-color-scheme: dark) { #term-tip .sw-hi { background: var(--sev-Critical); } #term-tip .sw-mid { background: var(--sev-Medium); } #term-tip .sw-lo { background: var(--sev-Low); } #term-tip .sw-no { background: var(--faint); } }
 .empty { padding: 48px 0; color: var(--muted); }
+.st-Reproduced { color: var(--accent-ink); font-weight: 600; }
+.st-Refuted, .st-Unverified { color: var(--muted); }
+ul.depbands { list-style: none; margin: 0; padding: 0; }
+ul.depbands li { margin: 0 0 3px; }
+.sev.sm { font-size: 12.5px; gap: 5px; }
+.sev.sm::before { width: 8px; height: 8px; }
 
 .facts { display: grid; grid-template-columns: 180px 1fr; border: 1px solid var(--line-strong); margin: 22px 0 34px; }
 .facts .sevpanel { background: color-mix(in srgb, var(--sev) 9%, var(--page)); border-right: 1px solid var(--line-strong); padding: 16px 18px; position: relative; }
@@ -158,6 +164,16 @@ table.issues td.muted { color: var(--muted); font-size: 13.5px; }
 .facts dt { font-size: 12.5px; color: var(--muted); }
 .facts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .facts .vector { font-family: var(--mono); font-size: 12px; }
+.facts .envs { grid-column: 1 / -1; border-top: 1px solid var(--line-strong); padding: 12px 18px 14px; }
+.facts .envs table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.facts .envs th { text-align: left; font-size: 12.5px; font-weight: 400; color: var(--muted); padding: 0 14px 6px 0; border-bottom: 1px solid var(--line); vertical-align: bottom; }
+.facts .envs td { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.facts .envs tr:last-child td { border-bottom: 0; }
+.facts .envs td.num { font-variant-numeric: tabular-nums; }
+.facts .envs .vector { overflow-wrap: anywhere; }
+.facts .envs .note { margin-top: 4px; }
+.facts .envs .note p { margin: 0; }
+.facts .envs dl.plain { padding: 0; grid-template-columns: 1fr; }
 .fs { margin: 0 0 30px; }
 .fs > h2 { font-size: 17px; margin: 0 0 8px; }
 .note { color: var(--muted); font-size: 14px; }
@@ -203,7 +219,7 @@ const { html, render, useState, useEffect, useRef, useMemo } = htmPreact;
 const DATA = JSON.parse(document.getElementById("report-data").textContent);
 const SEVERITIES = ["Critical", "High", "Medium", "Low", "Informational"];
 const SEV_RANK = Object.fromEntries(SEVERITIES.map((s, i) => [s, SEVERITIES.length - i]));
-const STATUSES = ["Confirmed", "Downgraded", "Upgraded", "Refuted", "Unverified"];
+const STATUSES = ["Reproduced", "Confirmed", "Downgraded", "Upgraded", "Refuted", "Unverified"];
 const DEPLOY = Object.fromEntries((DATA.meta.deployments || []).map(d => [d.key, d.label]));
 const ROADMAP = Object.fromEntries((DATA.roadmapGroups || []).map(g => [g.id, g.title]));
 const CVSS_MIN = [["", "Any"], ["9", "9.0+"], ["7", "7.0+"], ["4", "4.0+"], ["0.1", "0.1+"]];
@@ -212,7 +228,7 @@ const COLUMNS = [
   { key: "title", label: "Issue", filter: "text", width: "auto" },
   { key: "severity", label: "Severity", filter: "multi", options: () => SEVERITIES.filter(s => DATA.counts[s]), width: "132px", help: "severity" },
   { key: "cvss", label: "CVSS", filter: "cvss", num: true, width: "86px", help: "cvss" },
-  { key: "vector", label: "Vector", filter: "none", nosort: true, opt: true, width: "188px", help: "vector" },
+  { key: "vector", label: "Base vector", filter: "none", nosort: true, opt: true, width: "188px", help: "vector" },
   { key: "status", label: "Status", filter: "multi", options: () => STATUSES.filter(s => DATA.findings.some(f => f.status === s)), opt: true, width: "120px", help: "status" },
   { key: "component", label: "Component", filter: "text", opt: true, width: "16%", help: "component" },
   { key: "deployments", label: "Deployment", filter: "multi", options: () => Object.keys(DEPLOY).filter(k => DATA.findings.some(f => f.deployments.includes(k))), labels: DEPLOY, opt: true, width: "130px", help: "deployments" },
@@ -235,13 +251,15 @@ function parseVector(v) {
   return METRICS.filter(x => m[x.k]).map(x => { const d = x.values[m[x.k]] || [m[x.k], "", "no"]; return { k: x.k, name: x.name, v: m[x.k], label: d[0], desc: d[1], level: d[2] }; });
 }
 const HELP = {
-  severity: () => ({ title: "Severity", body: "The final label. It follows the CVSS 3.1 band (0.1-3.9 Low, 4.0-6.9 Medium, 7.0-8.9 High, 9.0+ Critical), with documented exceptions explained in the issue and in the Severity method section." }),
-  cvss: () => ({ title: "CVSS 3.1 base score", body: "A 0-10 score computed from the vector, for the most exposed deployment. It measures technical severity, not business impact." }),
-  vector: () => ({ title: "CVSS vector", body: "The eight metrics behind the score. Top row: how the issue is exploited. Bottom row: what an attacker gains.",
+  severity: () => ({ title: "Severity", body: "The CVSS 3.1 band of the highest Environmental score across the deployments the issue affects: 0.1-3.9 Low, 4.0-6.9 Medium, 7.0-8.9 High, 9.0+ Critical, 0.0 Informational. Refuted issues and issues with no security impact on their own are Informational and have no score." }),
+  cvss: () => ({ title: "CVSS 3.1 score", body: "The highest Environmental score across the deployments the issue affects. Each Environmental score starts from the Base score and adjusts it for one deployment. It measures technical severity, not business impact." }),
+  vector: () => ({ title: "CVSS Base vector", body: "The eight Base metrics of the issue itself. They are the same on every deployment. Top row: how the issue is exploited. Bottom row: what an attacker gains.",
     rows: METRICS.map(m => [m.k, m.name]), legend: true }),
-  status: () => ({ title: "Status", rows: [["Confirmed", "an independent refuter traced the code and agreed"], ["Downgraded", "the severity was lowered after verification"], ["Upgraded", "the severity was raised after verification"], ["Refuted", "found not exploitable"], ["Unverified", "not independently checked"]] }),
+  environmental: () => ({ title: "Environmental score", body: "The CVSS 3.1 score of the issue on one deployment. It adds two kinds of metrics to the Base vector. The severity of the issue is the band of the highest Environmental score.",
+    rows: [["CR, IR, AR", "security requirements of the deployment: how much confidentiality, integrity and availability matter there (L low, M medium, H high). The system owner decides them."], ["MAV to MA", "modified metrics: a Base metric that is different on this deployment, each with a reason. For example, MC:N/MI:N/MA:N when the deployment turns the feature off."]] }),
+  status: () => ({ title: "Status", rows: [["Reproduced", "a verifier reproduced the issue on a local instance or an authorised deployment"], ["Confirmed", "an independent refuter traced the code and agreed"], ["Downgraded", "the severity was lowered after verification"], ["Upgraded", "the severity was raised after verification"], ["Refuted", "found not exploitable"], ["Unverified", "not independently checked"]] }),
   component: () => ({ title: "Component", body: "The part of the system where the issue lives." }),
-  deployments: () => ({ title: "Deployment", body: "Where the issue applies as deployed on the review date.", rows: (DATA.meta.deployments || []).map(d => [d.label, ""]) }),
+  deployments: () => ({ title: "Deployment", body: "Each deployment the issue affects on the review date, with the severity from its Environmental score.", rows: (DATA.meta.deployments || []).map(d => [d.label, d.requirements ? `requirements ${d.requirements}` : ""]) }),
 };
 function helpContent(key) {
   if (key.startsWith("vector:")) {
@@ -377,9 +395,9 @@ function IssueTable({ rows, filters }) {
             <td><span class="sev" data-sev=${f.severity}>${f.severity}</span></td>
             <td class="num">${f.cvss.toFixed(1)}</td>
             <td class="opt"><${VectorChips} vector=${f.vector} /></td>
-            <td class="opt">${f.status}</td>
+            <td class="opt"><span class=${"st-" + f.status}>${f.status}</span></td>
             <td class="opt muted">${f.component}</td>
-            <td class="opt muted">${f.deployments.map(d => DEPLOY[d] || d).join(", ") || "None today"}</td>
+            <td class="opt muted"><${DeploymentBands} f=${f} /></td>
           </tr>`)}
       </tbody>
     </table>`;
@@ -462,6 +480,11 @@ function VectorChips({ vector }) {
   </span>`;
 }
 
+function DeploymentBands({ f }) {
+  if (!f.scores.length) return f.deployments.map(d => DEPLOY[d] || d).join(", ") || "None today";
+  return html`<ul class="depbands">${f.scores.map(sc => html`<li><span>${sc.label}</span> <span class="sev sm" data-sev=${sc.band}>${sc.band}</span></li>`)}</ul>`;
+}
+
 function TextFilter({ id, value, onChange, placeholder }) {
   const [draft, setDraft] = useState(value || "");
   const timer = useRef(0);
@@ -506,7 +529,6 @@ function Detail({ f, id, query }) {
     <h1 tabindex="-1">${f.title}</h1>
     <${Facts} f=${f} />
     ${sec("Summary", f.html.summary)}
-    ${f.labelNote && html`<p class="note prose-width">${f.labelNote}</p>`}
     ${sec("Impact", f.html.impact)}
     ${sec("Preconditions", f.html.preconditions)}
     ${sec("Attack narrative", f.html.attack)}
@@ -520,7 +542,8 @@ function Detail({ f, id, query }) {
     <section class="fs prose-width" aria-label="Verification"><h2>Verification</h2>
       ${v ? html`<p><strong>${v.verdict}</strong> by an independent refuter.</p><div class="prose"><${Html} value=${f.html.verificationSummary} /></div>
                ${f.html.verificationCorrections && html`<div class="prose note"><${Html} value=${f.html.verificationCorrections} /></div>`}`
-          : html`<p class="note">Not independently verified.</p>`}
+          : html`<p class="note">${f.reproducedText ? "Not checked by an independent refuter." : "Not independently verified."}</p>`}
+      ${f.reproducedText && html`<p class="st-Reproduced">${f.reproducedText}</p>`}
     </section>
     ${f.references && f.references.length > 0 && html`
       <section class="fs prose-width" aria-label="References"><h2>References</h2>
@@ -535,16 +558,31 @@ function Facts({ f }) {
       <div class="sevpanel">
         <div class="sevname">${f.severity}</div>
         <div class="score">${f.cvss.toFixed(1)}</div>
-        <div class="scorelab">CVSS 3.1 base score</div>
+        <div class="scorelab">${f.vector ? "Highest CVSS 3.1 Environmental score" : "Not scored"} <${Help} k="cvss" label="the score" /></div>
       </div>
       <dl>
-        <div><dt>Status</dt><dd>${f.status}${f.originalSeverity && f.originalSeverity !== f.severity ? ` (was ${f.originalSeverity})` : ""}</dd></div>
+        <div><dt>Status <${Help} k="status" label="Status" /></dt><dd><span class=${"st-" + f.status}>${f.status}</span>${f.originalSeverity && f.originalSeverity !== f.severity ? ` (was ${f.originalSeverity})` : ""}</dd></div>
         <div><dt>CWE</dt><dd>${f.cwe.length ? f.cwe.map((c, i) => html`${i ? ", " : ""}<a href=${`https://cwe.mitre.org/data/definitions/${c.id}.html`} rel="noopener noreferrer" title=${c.name}>CWE-${c.id}</a>`) : "None"}</dd></div>
-        <div><dt>Deployments</dt><dd>${deps}${f.severityByDeploymentText ? html`<div class="note">${f.severityByDeploymentText}</div>` : ""}</dd></div>
         <div><dt>Component</dt><dd>${f.component}</dd></div>
         <div><dt>Roadmap</dt><dd>${f.roadmap ? html`<a href="#/section/roadmap">${ROADMAP[f.roadmap] || f.roadmap}</a>` : "None"}${f.effort ? `, effort ${f.effort}` : ""}</dd></div>
-        <div><dt>Vector ${f.vector && html`<${Help} k=${"vector:" + f.vector} label="this vector" />`}</dt><dd><${VectorChips} vector=${f.vector} /></dd></div>
+        <div><dt>Base score</dt><dd>${f.vector ? html`${f.baseCvss.toFixed(1)} <span class="note">CVSS 3.1 Base</span>` : "Not scored"}</dd></div>
+        <div><dt>Base vector ${f.vector && html`<${Help} k=${"vector:" + f.vector} label="this vector" />`}</dt><dd><${VectorChips} vector=${f.vector} /></dd></div>
       </dl>
+      <div class="envs">
+        ${f.scores.length ? html`
+          <table>
+            <caption class="visually-hidden">Environmental score per deployment</caption>
+            <thead><tr><th scope="col">Deployment</th><th scope="col">Severity</th><th scope="col">Score</th><th scope="col"><span class="thc">Environmental vector and note <${Help} k="environmental" label="Environmental score" /></span></th></tr></thead>
+            <tbody>${f.scores.map(sc => html`
+              <tr>
+                <td>${sc.label}</td>
+                <td><span class="sev" data-sev=${sc.band}>${sc.band}</span></td>
+                <td class="num">${sc.score.toFixed(1)}</td>
+                <td><span class="vector">${sc.vector.replace(/^CVSS:3\.1\//, "")}</span>${f.html["env:" + sc.key] ? html`<div class="note prose"><${Html} value=${f.html["env:" + sc.key]} /></div>` : html`<div class="note">No modified metrics</div>`}</td>
+              </tr>`)}
+            </tbody>
+          </table>` : html`<dl class="plain"><div><dt>Deployments</dt><dd>${deps}</dd></div></dl>`}
+      </div>
     </div>`;
 }
 

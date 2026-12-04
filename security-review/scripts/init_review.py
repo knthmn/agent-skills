@@ -6,7 +6,9 @@
 The review dir has no default. If it is inside a git work tree, the script refuses a directory that holds tracked
 files, writes a git-ignore guard, and refuses to continue unless git then ignores the directory. The script records the
 main branch commit and the commit of every extra branch, and refuses to overwrite an existing review.json.
-Fill the TODO fields in review.json before running make_scopes.py and make_tasks.py.
+Fill the TODO fields in review.json before running make_scopes.py and make_tasks.py. The user decides the
+security requirements (CR, IR, AR) of each deployment. The verify phase is off ("mode": "none") unless the
+user opts in.
 """
 import argparse
 import json
@@ -18,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import DEFAULT_ROADMAP_GROUPS  # noqa: E402
 
+REQUIREMENTS_TODO = ("TODO: CR:<L|M|H>/IR:<L|M|H>/AR:<L|M|H>. The user decides how much confidentiality, integrity "
+                     "and availability matter on this deployment")
 LAYOUT = ["brief", "exports", "static", "scopes", "findings", "coverage", "refute", "tasks", "report/data/sections", "report/assets", "report/out"]
 
 
@@ -61,8 +65,8 @@ def main():
         "libraries": [],
         "contextFiles": [p for p in ["AGENTS.md", "CLAUDE.md", "README.md"] if (repo / p).exists()],
         "idPrefix": args.id_prefix,
-        "deployments": [{"key": "prod", "label": "Production", "branch": main_branch},
-                        {"key": "dev", "label": "Developer machines", "branch": main_branch}],
+        "deployments": [{"key": "prod", "label": "Production", "branch": main_branch, "requirements": REQUIREMENTS_TODO},
+                        {"key": "dev", "label": "Developer machines", "branch": main_branch, "requirements": REQUIREMENTS_TODO}],
         "roles": ["unauthenticated visitor", "TODO: each signed-in role", "a user whose access was removed", "a staff or admin user", "an insider with repository or CI access"],
         "offLimits": [],
         "projectRules": [],
@@ -71,10 +75,11 @@ def main():
         "locale": "en",
         "roadmapGroups": DEFAULT_ROADMAP_GROUPS,
         "models": {kind: "TODO: model for this agent kind (a strong model with high reasoning recommended)" for kind in
-                   ["reviewer", "analyst", "triage", "dedupe", "refuter", "data", "coldread", "compare"]},
+                   ["reviewer", "analyst", "triage", "dedupe", "refuter", "verifier", "data", "coldread", "compare"]},
         "scopeTarget": 6000,
         "mode": args.mode,
         "pilot": {"scopes": [], "concerns": ["01-access-control", "10-dos-abuse"], "maxRefuteBatches": 2, "baseline": ""},
+        "verify": {"mode": "none", "targets": [], "deployedTargets": [], "authorisation": "", "start": "", "accounts": "", "reset": ""},
     }
     config_path.write_text(json.dumps(config, indent=2) + "\n")
     print(f"created {out}\nedit {config_path} (replace every TODO), then run make_scopes.py --config {config_path}")

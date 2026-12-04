@@ -10,6 +10,7 @@
   Informational: rgb("#5f636b"),
 )
 #let ink = rgb("#17191e")
+#let status-color = (Reproduced: rgb("#0f6e68"), Refuted: rgb("#5a5f6b"), Unverified: rgb("#5a5f6b"))
 #let muted = rgb("#5a5f6b")
 #let faint = rgb("#8a8f99")
 #let rule = rgb("#dcddd9")
@@ -29,12 +30,9 @@
 #let dep-label = (:)
 #for d in meta.at("deployments", default: ()) { dep-label.insert(d.key, d.label) }
 #let deps-text(f) = if f.deployments.len() > 0 { f.deployments.map(d => dep-label.at(d, default: d)).join(", ") } else { "None today" }
-#let split-text(f) = {
-  let by = f.severityByDeployment
-  if by.len() > 0 and by.values().dedup().len() > 1 {
-    by.pairs().map(((k, v)) => v + " on " + dep-label.at(k, default: k)).join(", ")
-  }
-}
+#let bands-text(f) = if f.scores.len() > 0 { f.scores.map(sc => sc.label + " " + sc.band).join(", ") } else { deps-text(f) }
+#let status-text(st, base: ink) = text(fill: status-color.at(st, default: base), weight: if st == "Reproduced" { "semibold" } else { "regular" }, st)
+#let short-vector(v) = v.replace("CVSS:3.1/", "")
 #let sorted-findings = findings.sorted(key: f => (-sev-rank(f.severity), -f.cvss, f.id))
 #let count(s) = findings.filter(f => f.severity == s).len()
 
@@ -122,17 +120,19 @@
 }
 
 #let summary-table() = {
+  block(below: 1.1em, text(size: 8.6pt, fill: muted)[Severity and CVSS show the highest CVSS 3.1 Environmental score across the deployments an issue affects. Base is the CVSS 3.1 Base score of the issue itself.])
   table(
-    columns: (auto, 1fr, auto, auto, auto),
-    align: (left, left, left, right, left),
-    table.header([ID], [Issue], [Severity], [CVSS], [Status]),
+    columns: (auto, 1fr, auto, auto, auto, auto),
+    align: (left, left, left, right, right, left),
+    table.header([ID], [Issue], [Severity], [CVSS], [Base], [Status]),
     table.hline(stroke: 0.6pt + ink),
     ..sorted-findings.map(f => (
       text(font: mono, size: 8pt, fill: muted, f.id),
-      [#f.title \ #text(size: 7.8pt, fill: muted, f.component)],
+      [#f.title \ #text(size: 7.8pt, fill: muted, bands-text(f) + " · " + f.component)],
       sev-mark(f.severity, size: 8.3pt),
       fmt-cvss(f.cvss),
-      f.status,
+      text(fill: muted, if f.vector != "" { fmt-cvss(f.baseCvss) } else { "–" }),
+      status-text(f.status),
       table.hline(stroke: 0.4pt + rule),
     )).flatten(),
   )
@@ -145,7 +145,6 @@
     text(size: 8.6pt, v)
   }
   let c = sev-color.at(f.severity)
-  let st = split-text(f)
   let group = roadmap-groups.find(g => g.id == f.roadmap)
   let road = if group == none { [None] } else if f.effort != none and f.effort != "" [#group.title, effort #f.effort] else [#group.title]
   block(width: 100%, stroke: 0.5pt + rule, above: 0.9em, below: 1.3em, breakable: false,
@@ -155,17 +154,41 @@
         v(4pt)
         text(size: 21pt, weight: "semibold", fmt-cvss(f.cvss))
         linebreak()
-        text(size: 7.6pt, fill: muted)[CVSS 3.1 base score]
+        text(size: 7.6pt, fill: muted, if f.vector != "" [Highest CVSS 3.1 Environmental score] else [Not scored])
       }),
       block(width: 100%, inset: (x: 12pt, y: 11pt),
         grid(columns: (1fr, 1fr, 1fr), column-gutter: 12pt, row-gutter: 10pt,
-          kv("Status", [#f.status#if f.originalSeverity != none and f.originalSeverity != f.severity [ (was #f.originalSeverity)]]),
+          kv("Status", [#status-text(f.status)#if f.originalSeverity != none and f.originalSeverity != f.severity [ (was #f.originalSeverity)]]),
           kv("CWE", if f.cwe.len() > 0 { f.cwe.map(x => link("https://cwe.mitre.org/data/definitions/" + str(x.id) + ".html", "CWE-" + str(x.id))).join(", ") } else [None]),
-          kv("Deployments", if st != none [#deps-text(f) \ #text(fill: muted, st)] else [#deps-text(f)]),
           kv("Component", f.component),
           kv("Roadmap", road),
-          kv("Vector", if f.vector != "" { text(font: mono, size: 7.4pt, f.vector.replace("CVSS:3.1/", "")) } else [Not applicable]),
+          kv("Base score", if f.vector != "" [#fmt-cvss(f.baseCvss) #text(fill: muted)[(CVSS 3.1 Base)]] else [Not scored]),
+          kv("Base vector", if f.vector != "" { text(font: mono, size: 7.4pt, short-vector(f.vector)) } else [Not applicable]),
         )),
+      grid.cell(colspan: 2, block(width: 100%, inset: (x: 12pt, y: 10pt), stroke: (top: 0.5pt + rule), {
+        if f.scores.len() == 0 {
+          kv("Deployments", deps-text(f))
+        } else {
+          text(size: 7.8pt, fill: muted)[Per deployment: CVSS 3.1 Environmental score, from the Base vector, the deployment's security requirements and its modified metrics]
+          v(2pt)
+          table(
+            columns: (auto, auto, auto, 1fr),
+            inset: (left: 0pt, right: 10pt, y: 4pt),
+            align: (left, left, right, left),
+            table.header([Deployment], [Severity], [Score], [Environmental vector and note]),
+            table.hline(stroke: 0.5pt + rule),
+            ..f.scores.map(sc => (
+              text(size: 8.4pt, sc.label),
+              sev-mark(sc.band, size: 8pt),
+              text(size: 8.4pt, fmt-cvss(sc.score)),
+              {
+                text(font: mono, size: 7.2pt, short-vector(sc.vector))
+                if sc.note != none { block(above: 0.45em, text(size: 8pt, fill: muted, sc.note)) }
+              },
+            )).flatten(),
+          )
+        }
+      })),
     ))
 }
 
@@ -190,8 +213,10 @@
 
 #let verification(f) = {
   heading(level: 4, outlined: false)[Verification]
-  if f.verification == none [Not independently verified.]
+  if f.verification == none and f.reproducedText != "" [Not checked by an independent refuter.]
+  else if f.verification == none [Not independently verified.]
   else [*#f.verification.verdict* by an independent refuter. #f.verification-summary]
+  if f.reproducedText != "" { block(above: 0.6em, text(weight: "semibold", fill: status-color.Reproduced, f.reproducedText)) }
   if f.verification-corrections != none { block(above: 0.6em, text(size: 8.6pt, fill: muted)[Corrections: #f.verification-corrections]) }
 }
 
@@ -210,7 +235,6 @@
   finding-head(f)
   facts(f)
   field("Summary", f.summary)
-  if f.label-note != none { block(above: 0.7em, text(size: 8.6pt, fill: muted, f.label-note)) }
   field("Impact", f.impact)
   field("Preconditions", f.preconditions)
   field("Attack narrative", f.attack)
@@ -225,7 +249,6 @@
     finding-head(f)
     facts(f)
     field("Summary", f.summary)
-    if f.label-note != none { block(above: 0.7em, text(size: 8.6pt, fill: muted, f.label-note)) }
     field("Impact", f.impact)
     evidence(f)
     field("Affected code", f.affected-code)
@@ -239,7 +262,8 @@
     [#grid(columns: (auto, 1fr), column-gutter: 9pt,
       text(font: mono, size: 7.8pt, fill: muted, f.id),
       text(weight: "semibold", size: 10pt, f.title)) #label("issue-" + f.id)]
-    block(above: 0.45em, below: 0.6em, text(size: 7.9pt, fill: muted)[CVSS #fmt-cvss(f.cvss) · #f.status · #deps-text(f) · #f.component])
+    block(above: 0.45em, below: 0.6em, text(size: 7.9pt, fill: muted)[#if f.vector != "" [CVSS #fmt-cvss(f.cvss) (highest Environmental) · Base #fmt-cvss(f.baseCvss)] else [Not scored] · #status-text(f.status, base: muted) · #bands-text(f) · #f.component])
+    if f.reproducedText != "" { block(below: 0.6em, text(size: 8.4pt, weight: "semibold", fill: status-color.Reproduced, f.reproducedText)) }
     f.summary
     if f.affected-code != none { block(above: 0.55em)[#text(weight: "semibold")[Affected code.] #text(size: 8.8pt, f.affected-code)] }
     if f.remediation != none { block(above: 0.55em)[#text(weight: "semibold")[Remediation.] #f.remediation] }

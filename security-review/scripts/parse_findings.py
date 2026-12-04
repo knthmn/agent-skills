@@ -4,7 +4,9 @@
   parse_findings.py --config <review>/review.json
 
 Reads findings/review-*.md and findings/analyst-*.md. Writes findings/index.jsonl with one object per
-finding: file, id, title, severity, cvss, vector, cwe, fields present. Exit code 1 on format problems.
+finding: file, id, title, severity, cvss, vector, cwe, deploymentDifferences, fields present. Exit code 1 on
+format problems. A finding with a vector must carry the Base vector only, its stated score must match, and
+its label must be the band of the Base score. A finding without a vector must be Informational.
 """
 import argparse
 import json
@@ -16,13 +18,14 @@ sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import SEVERITIES  # noqa: E402
+from cvss31 import band, parse as parse_vector, score  # noqa: E402
 
 REQUIRED = ["Severity", "CWE", "Location", "Confidence", "Description", "Impact", "Fix"]
 REQUIRED_ACTIVE = ["Preconditions", "Exploit narrative"]
 HEAD = re.compile(r"^### ([A-Z0-9][A-Z0-9-]*-\d+[a-z]?):\s*(.+)$", re.M)
 FIELD = re.compile(r"^- ([A-Z][A-Za-z ]+?):\s*(.*)$", re.M)
 SEV = re.compile(r"^(Critical|High|Medium|Low|Informational)\b")
-VEC = re.compile(r"CVSS:3\.1/[A-Z:/]+")
+VEC = re.compile(r"CVSS:3\.1/[A-Z:/]+[A-Z]")
 SCORE = re.compile(r"CVSS 3\.1\s*([0-9]+(?:\.[0-9])?)")
 
 
@@ -57,6 +60,7 @@ def parse(review):
                 "cvss": float(SCORE.search(fields.get("Severity", "")).group(1)) if SCORE.search(fields.get("Severity", "")) else None,
                 "vector": (VEC.search(fields.get("Severity", "")) or [None])[0] if VEC.search(fields.get("Severity", "")) else None,
                 "cwe": re.findall(r"CWE-(\d+)", fields.get("CWE", "")),
+                "deploymentDifferences": fields.get("Deployment differences", ""),
                 "fields": sorted(fields),
             }
             entries.append(entry)
@@ -71,6 +75,17 @@ def parse(review):
                 problems.append(f"{f.name} {fid}: missing fields {missing}")
             if severity and severity != "Informational" and not entry["vector"]:
                 problems.append(f"{f.name} {fid}: no CVSS 3.1 vector in Severity")
+            if severity and entry["vector"]:
+                try:
+                    parse_vector(entry["vector"], base_only=True)
+                    base = score(entry["vector"])
+                except ValueError as e:
+                    problems.append(f"{f.name} {fid}: {e}")
+                else:
+                    if entry["cvss"] is None or abs(entry["cvss"] - base) > 0.001:
+                        problems.append(f"{f.name} {fid}: stated CVSS {entry['cvss']} but the vector scores {base} (run cvss31.py)")
+                    if band(base) != severity:
+                        problems.append(f"{f.name} {fid}: {severity} is not the band of the Base score {base} ({band(base)}); a finding with no security impact on its own has no vector")
     return entries, problems
 
 

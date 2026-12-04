@@ -9,14 +9,18 @@ Gates:
   coverage   every file of every reviewed scope has a "read fully" line in that scope's reviewer output
   findings   every agent in tasks/review/manifest.tsv wrote its output, and every output parses
   master     MASTER.md, master-index.tsv and mapping.tsv agree; every source finding is mapped once;
-             scores match vectors; the refute flag follows the rule
-  refute     every finding that needs refutation has exactly one verdict in the round's batch files
-  data       report data is complete and matches final-index.tsv; scores match vectors; labels match
-             the CVSS band or carry a labelNote; evidence snippets match the source at their ref
+             Base scores match vectors; environments name known deployments; the severity is the
+             highest Environmental band; the refute flag follows the rule
+  refute     every finding that needs refutation has exactly one verdict in the round's batch files;
+             each verdict's stated severity matches the computed headline and the verdict matches the change
+  verify     skipped when verify.mode is "none"; otherwise the verify config is safe, every assigned finding
+             has a valid result, every target is allowed for the mode, and every Reproduced result has a PoC
+  data       report data is complete and matches final-index.tsv; Base, Environmental and headline scores
+             are recomputed; meta.json requirements match review.json; evidence snippets match the source
              --part <file> checks one findings part; --sections-only skips findings
   secrets    no secret-like strings in report/data or report/out (prints file:line and rule only)
   build      REPORT.pdf has no near-empty pages; REPORT.html loads no external resources
-  all        scopes, static, coverage, findings, master, refute, data, secrets, build
+  all        scopes, static, coverage, findings, master, refute, verify, data, secrets, build
 """
 import argparse
 import csv
@@ -30,10 +34,11 @@ import sys
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from common import SEVERITIES, STATUSES, natural, roadmap_groups, worktree_problem  # noqa: E402
-from finalize_index import effective_severity  # noqa: E402
-from cvss31 import band, score  # noqa: E402
+from common import SEVERITIES, STATUSES, deployment_requirements, format_environments, natural, parse_environments, roadmap_groups, verify_problems, worktree_problem  # noqa: E402
+from cvss31 import band, finding_problems, headline, parse, score  # noqa: E402
 
+GATES = ["scopes", "static", "coverage", "findings", "master", "refute", "verify", "data", "secrets", "build"]
+MASTER_COLUMNS = ["id", "severity", "cvss", "vector", "environments", "title", "component", "agents_count", "refute"]
 TRIAGE_SECTIONS = ["## Tool versions", "## Counts", "## True positives worth a finding", "## Dependency vulnerabilities", "## Tool errors"]
 STATIC_OUTPUTS = {"trufflehog": "trufflehog/git-all.redacted.jsonl", "bearer": "bearer/security.json"}
 SECTIONS = {
@@ -55,6 +60,14 @@ class Gate:
         self.review = pathlib.Path(cfg["reviewDir"])
         self.repo = pathlib.Path(cfg["repo"])
         self.problems, self.warnings = [], []
+
+    def requirements(self):
+        """Deployment requirements from review.json, or None after recording the problem."""
+        try:
+            return deployment_requirements(self.cfg.get("deployments", []))
+        except ValueError as e:
+            self.fail(f"review.json deployments: {e}")
+            return None
 
     def fail(self, msg):
         self.problems.append(msg)
@@ -172,7 +185,10 @@ class Gate:
             self.fail("findings/MASTER.md missing")
         if index is None or mapping is None or not master.exists():
             return
-        for col in ["id", "severity", "cvss", "vector", "title", "component", "agents_count", "label_exception", "refute"]:
+        requirements = self.requirements()
+        if requirements is None:
+            return
+        for col in MASTER_COLUMNS:
             if index and col not in index[0]:
                 self.fail(f"master-index.tsv: missing column {col}")
                 return
@@ -189,17 +205,22 @@ class Gate:
                 self.fail(f"{r['id']}: bad severity {r['severity']!r}")
                 continue
             cvss = self.check_score(r["id"], r.get("cvss"), r.get("vector"))
-            if cvss is not None:
-                gap = SEVERITIES.index(sev) - SEVERITIES.index(band(cvss))
-                exception = (r.get("label_exception") or "").strip()
-                if gap != 0 and not (exception and (gap == 1 or sev == "Informational")):
-                    self.fail(f"{r['id']}: {sev} is not the band of CVSS {cvss} ({band(cvss)}); allowed only one band lower or Informational, with label_exception")
+            if cvss is None:
+                continue
+            try:
+                envs = parse_environments(r.get("environments"))
+                top_sev, top = headline(r.get("vector") or "", envs, requirements)
+            except ValueError as e:
+                self.fail(f"{r['id']}: environments: {e}")
+                continue
+            if sev != top_sev:
+                self.fail(f"{r['id']}: severity {sev} but the highest Environmental band is {top_sev} (CVSS {top}); run cvss31.py --deployments")
             try:
                 agents = int(r["agents_count"])
             except (TypeError, ValueError):
                 self.fail(f"{r['id']}: agents_count must be an integer")
                 continue
-            needs = effective_severity(sev, r.get("vector") or "") in ("Critical", "High", "Medium") or agents > 1
+            needs = bool({sev, band(cvss)} & {"Critical", "High", "Medium"}) or agents > 1
             if needs != ((r["refute"] or "").strip().lower() == "yes"):
                 self.fail(f"{r['id']}: refute should be {'yes' if needs else 'no'}")
         index_path = self.review / "findings" / "index.jsonl"
@@ -227,8 +248,12 @@ class Gate:
         problem = worktree_problem(self.cfg)
         if problem:
             self.fail(problem)
-        from finalize_index import read_round  # noqa: F401
+        from finalize_index import apply_verdict, read_round
+        requirements = self.requirements()
+        if requirements is None:
+            return
         index = read_tsv(self.review / "findings" / "master-index.tsv", self) or []
+        rows = {r["id"]: r for r in index}
         batches = read_tsv(self.review / "refute" / "batches.tsv", self) or []
         batched = {i for b in batches for i in b["ids"].split()}
         required = {r["id"] for r in index if (r.get("refute") or "").strip().lower() == "yes"}
@@ -246,8 +271,9 @@ class Gate:
                 v = found.get(i)
                 if not v:
                     self.fail(f"{i}: no verdict in the {name} refutation round")
-                elif v["verdict"] != "Refuted" and (not v["severity"] or not v["vector"]):
-                    self.fail(f"{i}: 'Final severity' in {v['by']} needs a severity and a CVSS 3.1 vector")
+                elif i in rows:
+                    for p in apply_verdict(rows[i], v, requirements)[1]:
+                        self.fail(p)
         if (self.review / "refute" / "batches.tsv").exists():
             from finalize_index import disputed_ids
             disputed = disputed_ids(self.review)
@@ -262,6 +288,26 @@ class Gate:
             if stamp.read_text().strip() != current:
                 self.fail("master-index.tsv changed after refutation started; run make_tasks.py refute again")
 
+    def verify(self):
+        mode = (self.cfg.get("verify") or {}).get("mode", "none")
+        if mode == "none":
+            print("verify.mode is 'none': the verify phase is skipped")
+            return
+        for p in verify_problems(self.cfg):
+            self.fail(f"review.json {p}")
+        from finalize_index import read_verify
+        batches = read_tsv(self.review / "verify" / "batches.tsv", self)
+        if batches is None:
+            return
+        for b in batches:
+            if not (self.review / "verify" / f"{b['batch']}.md").exists():
+                self.fail(f"{b['batch']}: no output at verify/{b['batch']}.md")
+        results, problems = read_verify(self.review, self.cfg)
+        for p in problems:
+            self.fail(p)
+        for i in sorted({i for b in batches for i in b["ids"].split()} - set(results), key=natural):
+            self.fail(f"{i}: no result block with a valid '- Result:' line in the verify outputs")
+
     def data(self, part=None, sections_only=False):
         data = self.review / "report" / "data"
         if not sections_only:
@@ -274,6 +320,21 @@ class Gate:
         for key in ["title", "system", "organisation", "date", "overallRisk", "branches", "deployments", "sectionOrder"]:
             if not meta.get(key):
                 self.fail(f"meta.json: missing {key}")
+        requirements = self.requirements() or {}
+        findings_path = data / "findings.json"
+        used = set()
+        if not sections_only and findings_path.exists():
+            used = {d for f in (load_json(findings_path, self) or []) if isinstance(f, dict) for d in (f.get("deployments") or [])}
+        listed = set()
+        for d in meta.get("deployments", []) or []:
+            key = d.get("key") if isinstance(d, dict) else None
+            if key not in requirements:
+                self.fail(f"meta.json deployments: {key!r} is not in review.json deployments")
+            elif d.get("requirements") != requirements[key]:
+                self.fail(f"meta.json deployments: {key} requirements {d.get('requirements')!r} must equal review.json ({requirements[key]!r})")
+            listed.add(key)
+        for key in sorted(used - listed):
+            self.fail(f"meta.json deployments: add {key}; findings use it")
         for stem in meta.get("sectionOrder", []):
             if not (data / "sections" / f"{stem}.md").exists():
                 self.fail(f"meta.json sectionOrder names {stem}, but sections/{stem}.md is missing")
@@ -314,6 +375,9 @@ class Gate:
             for i in sorted(set(final) - set(ids)):
                 self.fail(f"{i}: in final-index.tsv but not in findings.json")
         groups = {g["id"] for g in roadmap_groups(self.cfg)}
+        requirements = self.requirements()
+        if requirements is None:
+            return
         for f in findings:
             fid = f.get("id", "?")
             for key in ["id", "title", "severity", "cvss", "status", "component", "summary", "affectedCode", "remediation"]:
@@ -327,24 +391,34 @@ class Gate:
                 self.fail(f"{fid}: bad severity {f.get('severity')!r}")
             if f.get("status") not in STATUSES:
                 self.fail(f"{fid}: bad status {f.get('status')!r}")
-            cvss = self.check_score(fid, f.get("cvss"), f.get("vector"))
-            if cvss is not None and f.get("severity") in SEVERITIES and band(cvss) != f["severity"] and not f.get("labelNote"):
-                self.fail(f"{fid}: severity {f['severity']} is not the band of CVSS {cvss} ({band(cvss)}); add a labelNote that gives the exception")
+            for p in finding_problems(f, requirements):
+                self.fail(f"{fid}: {p}")
             fin = final.get(fid)
             if fin is None and final:
                 self.fail(f"{fid}: not in final-index.tsv")
             elif fin:
-                for key in ["severity", "status", "vector"]:
-                    if str(f.get(key) or "") != (fin[key] or ""):
-                        self.fail(f"{fid}: {key} {f.get(key)!r} but final-index.tsv says {fin[key]!r}")
-                if abs(float(f.get("cvss") or 0) - float(fin["cvss"] or 0)) > 0.001:
-                    self.fail(f"{fid}: cvss {f.get('cvss')} but final-index.tsv says {fin['cvss']}")
-                if (fin.get("latentVector") or fin.get("labelException")) and not f.get("labelNote"):
-                    self.fail(f"{fid}: final-index.tsv records a latent score or label exception; explain it in labelNote")
-            if f.get("status") == "Unverified" and f.get("verification"):
-                self.fail(f"{fid}: Unverified findings must have verification null")
-            if f.get("status") not in ("Unverified", None) and not f.get("verification"):
-                self.fail(f"{fid}: verified findings need a verification object")
+                for key in ["severity", "status", "vector", "reproducedOn"]:
+                    if str(f.get(key) or "") != (fin.get(key) or ""):
+                        self.fail(f"{fid}: {key} {f.get(key)!r} but final-index.tsv says {fin.get(key)!r}")
+                for key in ["cvss", "baseCvss"]:
+                    try:
+                        if abs(float(f.get(key) or 0) - float(fin.get(key) or 0)) > 0.001:
+                            self.fail(f"{fid}: {key} {f.get(key)} but final-index.tsv says {fin.get(key)}")
+                    except (TypeError, ValueError):
+                        self.fail(f"{fid}: {key} {f.get(key)!r} is not a number")
+                envs = f.get("environments") if isinstance(f.get("environments"), dict) else {}
+                mine = format_environments({k: str(e.get("modified") or "").strip() if isinstance(e, dict) else "" for k, e in envs.items()})
+                try:
+                    theirs = format_environments(parse_environments(fin.get("environments")))
+                except ValueError as e:
+                    theirs = f"(unreadable: {e})"
+                if mine != theirs:
+                    self.fail(f"{fid}: environments {mine!r} but final-index.tsv says {theirs!r}")
+            refuted = bool(fin.get("refutedBy")) if fin else f.get("status") not in ("Unverified", "Reproduced", None)
+            if not refuted and f.get("verification"):
+                self.fail(f"{fid}: findings without a refuter verdict must have verification null")
+            if refuted and not f.get("verification"):
+                self.fail(f"{fid}: findings with a refuter verdict need a verification object")
             if f.get("roadmap") and f["roadmap"] not in groups:
                 self.fail(f"{fid}: roadmap '{f['roadmap']}' is not one of {sorted(groups)}")
             if "`" in (f.get("component") or ""):
@@ -387,12 +461,13 @@ class Gate:
                 self.fail(f"{fid}: cvss {value} but no vector")
             return value
         try:
+            parse(vector, base_only=True)
             s = score(vector)
         except ValueError as e:
             self.fail(f"{fid}: {e}")
             return None
         if abs(s - value) > 0.001:
-            self.fail(f"{fid}: cvss {value} but the vector scores {s}")
+            self.fail(f"{fid}: cvss {value} but the Base vector scores {s}")
         return s
 
     def check_snippet(self, fid, s):
@@ -560,12 +635,12 @@ def load_json(path, gate):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
-    ap.add_argument("gate", choices=["scopes", "static", "coverage", "findings", "master", "refute", "data", "secrets", "build", "all"])
+    ap.add_argument("gate", choices=GATES + ["all"])
     ap.add_argument("--part")
     ap.add_argument("--sections-only", action="store_true")
     args = ap.parse_args()
     gate = Gate(json.loads(pathlib.Path(args.config).read_text()))
-    order = ["scopes", "static", "coverage", "findings", "master", "refute", "data", "secrets", "build"] if args.gate == "all" else [args.gate]
+    order = GATES if args.gate == "all" else [args.gate]
     for name in order:
         before = len(gate.problems)
         try:

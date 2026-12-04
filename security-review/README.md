@@ -6,7 +6,7 @@ Scripts generate every agent task from one config file, `review.json`, and check
 
 ## Ground rules
 
-- **Code reasoning only.** No exploit requests, fuzzing, scanner traffic, or browser automation against any server, local ones included.
+- **Code reasoning only.** No exploit requests, fuzzing, scanner traffic, or browser automation against any server, local ones included. The only exception is the opt-in verify phase, which sends proof requests only to the targets you list.
 - **Read-only.** The review does not change the repository or its checkout. It reads other branches from `git` exports in the review directory.
 - **Private output.** The review directory holds source exports, secret-scan results, and unfixed vulnerability details. Never commit it. Reports contain no secret values.
 - **Code only.** The review covers what the code and configuration in the reviewed repositories show. It does not replace live testing of a running system.
@@ -59,13 +59,14 @@ The main fields the agent fills or confirms with you:
 | `system`, `organisation` | One-line system description and the owning team. Shown on the report cover. |
 | `branches` | Extra branches and their roles. List every branch that a deployment merges. |
 | `relatedRepos`, `libraries` | Other code to review, such as a shared auth library or a bundled SSO package. Optional `files` limits review to the listed modules. Static tools do not scan these. |
-| `deployments` | Each deployment with its branch. `dev` covers developer machines; add CI if it holds secrets. |
+| `deployments` | Each deployment with its branch and its security requirements (`CR:<L|M|H>/IR:<L|M|H>/AR:<L|M|H>`: how much confidentiality, integrity, and availability matter there). You decide the requirements. `dev` covers developer machines; add CI if it holds secrets. |
 | `roles` | Every attacker role, including removed users, staff, and insiders. |
 | `offLimits` | Paths, services, or containers the agents must not touch. |
 | `projectRules` | Documented controls to check the code against, such as a logging policy. |
 | `extraConcerns` | Extra cross-cutting concerns for high-risk features, each as `{"id", "title", "text"}`. Each gets its own analyst. The built-in concerns are in `references/concerns.json`. |
 | `reportChannel` | The instruction an agent follows to report back to the lead agent, such as a command that sends a message to the lead session. |
-| `models` | One model per agent kind: `reviewer`, `analyst`, `triage`, `dedupe`, `refuter`, `data`, `coldread`, `compare`. |
+| `models` | One model per agent kind: `reviewer`, `analyst`, `triage`, `dedupe`, `refuter`, `verifier`, `data`, `coldread`, `compare`. |
+| `verify` | The opt-in exploit-testing phase. Off by default (`"mode": "none"`). `local` mode tests loopback instances only; `deployed` mode also tests deployed servers that you authorise by name, date, and host. You give the start command, the test accounts, and how to reset state. |
 | `scopeTarget` | Lines of code per reviewer. Default 6000. |
 | `locale` | Date format and PDF language. Default `en`. |
 | `roadmapGroups` | Remediation roadmap groups in the report. Has defaults. |
@@ -81,10 +82,11 @@ The main fields the agent fills or confirms with you:
 | 4 Triage | Sort the static tool results into findings or noise. |
 | 5 Deduplicate | Merge all findings into one index. |
 | 6 Refute | Independent agents try to disprove each finding. A second round rechecks lowered High and Critical findings. |
-| 7 Report data | Agents write the report content. Scripts compute every CVSS 3.1 score and check every evidence snippet against the source. |
-| 8 Build | Build the PDF, HTML, and Markdown reports. |
-| 9 Cold read | An agent without context reads the report; another fixes the report data and templates for the problems it raises. |
-| 10 Compare | Pilot mode only: compare with an earlier full review. |
+| 7 Verify | Opt-in only: agents try to reproduce findings on the targets you list. A failed attempt never refutes a finding. |
+| 8 Report data | Agents write the report content. Scripts compute every CVSS 3.1 Base and Environmental score and check every evidence snippet against the source. |
+| 9 Build | Build the PDF, HTML, and Markdown reports. |
+| 10 Cold read | An agent without context reads the report; another fixes the report data and templates for the problems it raises. |
+| 11 Compare | Pilot mode only: compare with an earlier full review. |
 
 ## Pilot mode
 
@@ -93,9 +95,13 @@ Pilot mode runs every phase on a small part of the code, to test the pipeline or
 - **`scopes`:** 2 to 4 reviewer scopes from phase 1. Choose areas with known or likely issues.
 - **`concerns`:** 1 to 3 concern IDs. Default `01-access-control` and `10-dos-abuse`.
 - **`maxRefuteBatches`:** refute batches to run, highest severity first. Default 2.
-- **`baseline`:** optional `findings.json` from an earlier full review of the same code. Phase 10 compares the pilot with it.
+- **`baseline`:** optional `findings.json` from an earlier full review of the same code. Phase 11 compares the pilot with it.
 
 The report states the pilot coverage.
+
+## Severity
+
+Each issue has one CVSS 3.1 Base score for the flaw itself, and one CVSS 3.1 Environmental score for each deployment it affects. The Environmental score uses your security requirements for that deployment and any metric that differs there, such as a feature that the deployment turns off. The severity of an issue is the band of its highest Environmental score. See `references/severity-method.md`.
 
 ## Output
 

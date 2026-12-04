@@ -1,17 +1,20 @@
 # Severity and CVSS method
 
-Use these rules in every review. Copy them, with the project's IDs filled in, into `sections/severity-method.md`. The report prints it as an appendix.
+Use these rules in every review. Copy them, with the project's IDs and deployments filled in, into `sections/severity-method.md`. The report prints it as an appendix.
 
-## Score
+## Scores
 
-- Each finding has a CVSS 3.1 base vector and score for the most exposed deployment, as deployed at the review date.
-- Compute scores with `scripts/cvss31.py`. Run `scripts/cvss31.py --check findings.json` before building the report.
-- No temporal or environmental metrics. Business impact goes into the impact text, not the score.
-- When deployments differ, give the label for each in `severityByDeployment` and use the higher one for counts and sorting. The vector and score are those of the most exposed deployment.
+- **Base.** Each finding has one CVSS 3.1 Base vector and score. The Base metrics describe the flaw itself, and they are the same on every deployment.
+- **Environmental.** Each finding has one CVSS 3.1 Environmental score for each deployment it affects. The Environmental vector is the Base vector plus two kinds of metrics:
+  - **Security requirements** (`CR`, `IR`, `AR`: Low, Medium or High). They state how much confidentiality, integrity and availability matter on that deployment. The user decides them once per deployment in `review.json`. Agents do not change them.
+  - **Modified metrics** (`MAV`, `MAC`, `MPR`, `MUI`, `MS`, `MC`, `MI`, `MA`). Use one only when the deployment differs from the Base vector, for example a deployment that is reachable only on an internal network (`MAV:A`), or a deployment that turns the feature off (`MC:N/MI:N/MA:N`, which gives an Environmental score of 0.0 there). Give a reason for each modified metric, with the configuration that shows it.
+- Compute every score with `scripts/cvss31.py`. Never compute a score by hand. `cvss31.py --deployments <review.json> '<base vector>' '<key>=<modified or ->;...'` prints the score of each deployment and the headline.
+- No Temporal metrics (`E`, `RL`, `RC`). A private review has no public exploit and no patch timeline to measure, and the confidence in a finding is its status, not Report Confidence. `cvss31.py` rejects vectors with Temporal metrics.
+- Business impact goes into the impact text, not into the score.
 
 ## Label
 
-The label follows the CVSS 3.1 band:
+Each score has the label of its CVSS 3.1 band:
 
 | Score | Label |
 |---|---|
@@ -21,23 +24,26 @@ The label follows the CVSS 3.1 band:
 | 7.0 to 8.9 | High |
 | 9.0 to 10.0 | Critical |
 
-Documented exceptions. The deduplicator (`label_exception` in master-index.tsv) or the refuter (`Label exception`) decides them, and the gates allow nothing else. Each affected finding states its reason in `labelNote`:
-
-- **One band lower** (never more, never higher) when the vector overstates real impact: the attacker must be a provisioned, identifiable account or an insider; the effect stays within the attacker's own records, a test host or developer machines; or the trigger is an event the attacker cannot force.
-- **Informational with a score above 0.0** when exploitation needs another independent flaw or an unlikely condition, or the effect is limited to data the attacker already holds.
-- **Score 0.0** when no security boundary is crossed, the code has no reachable path (test-only, hardening), or the issue is latent.
-- **Latent**: a finding on a feature that no deployment turns on is Informational with CVSS 0.0 as deployed. The refuter decides this (`Latent: yes` with the latent vector); the finding states the latent score in `labelNote`. Treat it at that score before the feature is turned on.
+- Each deployment has the label of its Environmental score.
+- The **headline** severity of a finding is the label of its highest Environmental score, and its headline CVSS is that score. Counts, sorting, the roadmap and the selection for refutation and verification use the headline.
+- A finding with a vector always takes its labels from the computed scores. There are no exceptions.
+- Two cases have no vector, because CVSS scores vulnerabilities only. Both are Informational with CVSS 0.0:
+  - a **Refuted** finding;
+  - a finding with **no security impact on its own**: hardening, defence in depth, test-only code, or code with no reachable path.
 
 ## Status
 
-- **Confirmed**: an independent refuter traced the code and the severity stands. The score can be corrected.
-- **Downgraded**: the refuter or the latent rule lowered the severity.
-- **Upgraded**: the refuter raised the severity.
+- **Reproduced**: a verifier reproduced the finding on a local instance or on an authorised deployment (opt-in verify phase). The severity does not change.
+- **Confirmed**: an independent refuter traced the code and the headline severity stands. The scores can be corrected.
+- **Downgraded**: the refuter lowered the headline severity.
+- **Upgraded**: the refuter raised the headline severity.
 - **Refuted**: the refuter found it not exploitable. It stays in the data with status Refuted, severity Informational and CVSS 0.0, so the report shows what was checked.
 - **Unverified**: not independently checked: one source below Medium, a static-tool result with triage only, or, in pilot mode, a finding outside the refuted batches.
 
-## Refutation
+## Refutation and verification
 
-- Every finding rated Medium or higher, and every finding raised in more than one agent output file, goes to an independent refuter.
-- A second refuter round (`make_tasks.py refute2`) reviews every High or Critical finding that the first refuter downgraded or refuted. The second verdict wins.
-- The refuter's final severity, score, label exception and latent decision are binding. `finalize_index.py` writes them to `findings/final-index.tsv`, and the data must copy them exactly.
+- An independent refuter checks every finding whose headline or Base label is Medium or higher, and every finding raised in more than one agent output file.
+- The refuter confirms or corrects the Base vector and the modified metrics of each deployment, each with a reason. The verdict follows the change of the headline severity.
+- A second refuter round (`make_tasks.py refute2`) reviews every finding whose Base label or headline is High or Critical and that the first refuter lowered or refuted. The second verdict wins.
+- The refuter's final Base vector and modified metrics are binding. `finalize_index.py` recomputes every score and writes them to `findings/final-index.tsv`, and the data must copy them exactly.
+- When the user opts in, verifiers try to reproduce findings whose headline is Medium or higher, and findings where the two refuter rounds disagreed. A failed or refused attempt never refutes a finding.
