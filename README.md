@@ -1,0 +1,33 @@
+# agent-skills
+
+ A collection of portable [agent skills](https://agentskills.io) for myself and others.
+
+## Skills
+
+
+## Install
+
+### With the `skills` CLI
+
+```sh
+npx skills add knthmn/agent-skills
+```
+
+See the [`skills` documentation](https://github.com/vercel-labs/skills) for options and updates.
+
+### Manually
+
+Download or clone the repository, then copy or link the skill directories into the skills directory of your agent harness:
+
+```sh
+git clone https://github.com/knthmn/agent-skills.git
+```
+
+## Branches
+
+- **`main`:** Released versions. A release merges `dev` into `main`. There are no version tags.
+- **`dev`:** Work in progress. It can change or break without notice. Install it with `npx skills add 'knthmn/agent-skills#dev'`. Later `npx skills update` runs stay on `dev`.
+
+## Portability
+
+The skills do not depend on a specific agent harness, model, or machine setup. They describe what the agent must do, not which tool, model, or local convention to use. Each `SKILL.md` lists the external tools it needs.
