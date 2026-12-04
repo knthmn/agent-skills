@@ -52,4 +52,4 @@ git clone https://github.com/knthmn/agent-skills.git
 ## Branches
 
 - **`main`:** Released versions. A release merges `dev` into `main`. There are no version tags.
-- **`dev`:** Work in progress. It can change or break without notice. Install it with `npx skills add 'knthmn/agent-skills#dev'`. Later `npx skills update` runs stay on `dev`.
+- **`dev`:** Work in progress. It can change or break without notice.
