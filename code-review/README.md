@@ -28,7 +28,7 @@ State these in the request. The agent uses the default for anything absent.
 | Scope | Uncommitted changes (`report`), the session's change (`inline`) | `main..feat/x`, `feat/x`, "last 3 commits", a commit hash, "staged changes", "all code" |
 | Instructions | none | "focus on the migration" |
 | Reviewer layout | One agent per reviewer (`report`), one combined agent (`inline`) | "split", "correctness+residue, rest together", "only security", "skip accessibility" |
-| Models | Strongest model for reviewers, a faster one for summarizer and validators | "use a fast model for reviewers" |
+| Models | A strong model for reviewers, a balanced model for summarizer and validators | "use a balanced model for reviewers" |
 | Rounds | 3 | "1 round" (`inline` only) |
 | Report path | The agent asks | `.reviews/feat-x.md` (`report` only) |
 

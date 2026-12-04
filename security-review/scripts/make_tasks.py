@@ -54,7 +54,7 @@ def main():
             path = out / f"{name}.md"
             text = t["text"].replace("{{NAME}}", name)
             path.write_text(text.strip() + "\n\nReport back when done or stuck: " + cfg["reportChannel"] + "\n")
-            w.writerow([name, t["kind"], models.get(t["kind"], models.get("default", "strongest available, high reasoning")), str(path), t["output"]])
+            w.writerow([name, t["kind"], models.get(t["kind"], models.get("default", "a strong model, high reasoning")), str(path), t["output"]])
     print(f"{len(tasks)} tasks in {out}/manifest.tsv")
 
 

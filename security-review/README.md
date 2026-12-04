@@ -48,7 +48,7 @@ State these in the request, or let the agent ask:
 | Extra branches | Deployment or feature branches to review at their current commits, in addition to the checked-out branch. |
 | ID prefix | Prefix for issue IDs, such as `ABC-SEC` for `ABC-SEC-001`. Default `SEC`. |
 | Pilot mode | A cheaper run on a few areas. See [Pilot mode](#pilot-mode). |
-| Models | The model for each agent kind. The defaults ask for the strongest model with high reasoning. |
+| Models | The model for each agent kind. The defaults ask for a strong model with high reasoning. |
 
 ### `review.json`
 

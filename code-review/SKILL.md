@@ -23,7 +23,7 @@ The user or a calling prompt passes options in free text. Use the default when a
 | Scope | both | `report`: uncommitted changes. `inline`: the change made in this session | See [Scope](#scope) |
 | Instructions | both | none | Extra context, focus areas, or constraints. Pass them to every reviewer |
 | Reviewer layout | both | `report`: split. `inline`: combined | `split`: one agent per reviewer. `combined`: one agent covers every reviewer. Groups: `correctness+residue, rest together`. Subsets: `only security`, `skip accessibility`. A subset ignores launch conditions |
-| Models | both | Reviewers: the strongest available model. Summarizer and validators: a faster model | A model or effort level per agent kind |
+| Models | both | Reviewers: a strong model. Summarizer and validators: a balanced model | A model class or a specific model per agent kind |
 | Rounds | `inline` | 3 | Maximum review rounds |
 | Report path | `report` | Ask the user | File path for the report |
 | Workspace | `report` | See [Workspace](#workspace) | A directory or worktree to review in |

@@ -70,7 +70,7 @@ def main():
         "reportChannel": "TODO: how agents report back to the lead, for example a session-manager send command",
         "locale": "en",
         "roadmapGroups": DEFAULT_ROADMAP_GROUPS,
-        "models": {kind: "TODO: model for this agent kind (strongest available, high reasoning, recommended)" for kind in
+        "models": {kind: "TODO: model for this agent kind (a strong model with high reasoning recommended)" for kind in
                    ["reviewer", "analyst", "triage", "dedupe", "refuter", "data", "coldread", "compare"]},
         "scopeTarget": 6000,
         "mode": args.mode,

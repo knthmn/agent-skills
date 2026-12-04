@@ -27,7 +27,7 @@ Each phase has a manifest: `<review>/tasks/<phase>/manifest.tsv`, with one line 
 
 Rules:
 
-- Use the model in the manifest's `model` column (from `review.json` `models`, keyed by agent kind). It is free text; translate it into the harness's launch options.
+- Use the model in the manifest's `model` column (from `review.json` `models`, keyed by agent kind). It is free text, usually a model class such as "strong" or "balanced", or a specific model; translate it into the harness's launch options.
 - Agents in one phase run in parallel. They never start their own agents.
 - Run long commands (static tools, builds) in the background, not as blocking calls.
 - Pattern-scanning helpers are not acceptable for review tasks. Reviewers must read every line.
