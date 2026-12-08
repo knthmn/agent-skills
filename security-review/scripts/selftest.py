@@ -230,6 +230,34 @@ class Tests(unittest.TestCase):
         self.assertEqual(r.returncode, 1, "a Base label of High needs refutation even when the headline is Informational")
         self.assertIn("refute should be yes", r.stdout)
 
+    def test_master_gate_accepts_listed_out_of_scope_sources(self):
+        v = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        findings = self.f.review / "findings"
+        self.f.update(outOfScope=["chore/infra", "Pulumi code on the infra branch"])
+        (findings / "index.jsonl").write_text(json.dumps({"file": "analyst-08.md", "id": "AN08-1"}) + "\n" + json.dumps({"file": "analyst-08.md", "id": "AN08-2"}) + "\n")
+        self.f.write_tsv(findings / "mapping.tsv", ["source_id", "source_file", "master_id"], [["AN08-1", "analyst-08.md", "T-SEC-001"], ["AN08-2", "analyst-08.md", "out-of-scope"]])
+        self.master_fixture([["T-SEC-001", "High", score(v), v, "prod=-;dev=-", "a", "c", 1, "yes"]])
+        entry = "# Master\n\n### T-SEC-001: a\n- Severity: High\n- Locations: `.ci.yml:3`; deploy job on chore/infra\n- Impact: x\n"
+        (findings / "MASTER.md").write_text(entry)
+        r = self.f.check("master")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("AN08-2 is out-of-scope but not listed", r.stdout)
+        (findings / "MASTER.md").write_text(entry + "\n## Out of scope\n\n- AN08-2 (analyst-08.md): role trust, cause on chore/infra\n")
+        r = self.f.check("master")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("T-SEC-001: Locations name out-of-scope chore/infra", r.stdout)
+        self.assertIn("1 source findings mapped to out-of-scope", r.stdout)
+
+    def test_brief_lists_out_of_scope_and_lead_notes(self):
+        self.f.update(outOfScope=["chore/infra"], notes=["Verify is off."])
+        r = run(S / "make_scopes.py", "--config", self.f.config)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run(S / "make_tasks.py", "--config", self.f.config, "review")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        brief = (self.f.review / "brief" / "BRIEF.md").read_text()
+        self.assertIn("## Not in scope\n\n- chore/infra\n", brief)
+        self.assertIn("## Lead notes\n\n- Verify is off.\n", brief)
+
     def test_refute_gate_catches_wrong_headline(self):
         v = "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N"
         self.master_fixture([["T-SEC-001", "Medium", score(v), v, "prod=-", "a", "c", 1, "yes"]])
@@ -426,19 +454,31 @@ class Tests(unittest.TestCase):
         data = self.f.root / "data"
         (data / "sections").mkdir(parents=True)
         (data / "sections" / "scope-and-method.md").write_text("## Method\n\nx\n")
+        (data / "sections" / "roadmap.md").write_text("## Fix now {#now}\n\n1. Fix.\n")
         meta = {"title": "T", "system": "s", "organisation": "o", "date": "2026-12-03", "overallRisk": "High", "branches": [{"name": "main", "commit": "abc", "role": "r"}],
-                "deployments": [{"key": "prod", "label": "Production", "requirements": "CR:M/IR:H/AR:L"}, {"key": "dev", "label": "Developer machines", "requirements": "CR:L/IR:L/AR:L"}],
-                "sectionOrder": ["scope-and-method"]}
+                "deployments": [{"key": "prod", "label": "Production", "requirements": "CR:M/IR:H/AR:L"}, {"key": "dev", "label": "Developer machines", "short": "Developer", "requirements": "CR:L/IR:L/AR:L"}],
+                "sectionOrder": ["scope-and-method", "roadmap"]}
         v = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
         finding = {"id": "T-SEC-001", "title": "t", "severity": "High", "cvss": 7.5, "baseCvss": 7.5, "vector": v, "status": "Reproduced", "component": "c",
                    "summary": "s", "deployments": ["prod", "dev"], "environments": {"prod": {"modified": "", "note": ""}, "dev": {"modified": "MC:N/MI:N/MA:N", "note": "Off."}},
                    "reproducedOn": "local", "verification": None}
         (data / "meta.json").write_text(json.dumps(meta))
-        (data / "findings.json").write_text(json.dumps([finding]))
+        info = {"id": "T-SEC-002", "title": "u", "severity": "Informational", "cvss": 0.0, "baseCvss": 0.0, "vector": "", "status": "Downgraded", "originalSeverity": "High",
+                "component": "c", "summary": "s", "deployments": ["prod"], "environments": {"prod": {"modified": "", "note": ""}}, "verification": None}
+        low = {"id": "T-SEC-003", "title": "w", "severity": "High", "cvss": 7.5, "baseCvss": 7.5, "vector": v, "status": "Confirmed", "component": "c",
+               "summary": "s", "deployments": ["prod"], "environments": {"prod": {"modified": "", "note": ""}}, "verification": None}
+        (data / "findings.json").write_text(json.dumps([low, info, finding]))
         md = markdown_report(load(data))
         self.assertIn("Base score 7.5", md)
-        self.assertIn(f"| Production | High | 7.5 | `{v}/CR:M/IR:H/AR:L` | No modified metrics |", md)
-        self.assertIn(f"| Developer machines | Informational | 0.0 | `{v}/CR:L/IR:L/AR:L/MC:N/MI:N/MA:N` | Off. |", md)
+        self.assertIn(f"| Production | High | 7.5 | `{v}/CR:M/IR:H/AR:L` |  |", md)
+        self.assertNotIn("No modified metrics", md)
+        self.assertIn(f"| Developer | Informational | 0.0 | `{v}/CR:L/IR:L/AR:L/MC:N/MI:N/MA:N` | Off. |", md)
+        self.assertIn("Deployments: Developer: Developer machines.", md)
+        self.assertIn("| T-SEC-002 | u | Informational | 0.0 | – | Not scored | Downgraded (was High) |", md)
+        self.assertIn("## Fix now\n\n1. Fix.", md)
+        self.assertNotIn("{#now}", md)
+        self.assertLess(md.index("## T-SEC-001:"), md.index("## T-SEC-003:"), "ID order within a severity")
+        self.assertLess(md.index("## T-SEC-003:"), md.index("## T-SEC-002:"), "severity groups first")
         self.assertIn("Reproduced on a local instance.", md)
 
     def test_data_rejects_javascript_links(self):

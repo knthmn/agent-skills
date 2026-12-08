@@ -37,7 +37,7 @@
   {
     "id": "08-config-deploy",
     "title": "Configuration and deployment",
-    "text": "Environment defaults, debug flags, the proxy chain versus how the app derives host, protocol and client IP, IAM and network rules, storage policies, secrets handling, CI jobs and variables, container images, host scripts. Compare every deployment branch with the main branch."
+    "text": "Environment defaults, debug flags, the proxy chain versus how the app derives host, protocol and client IP, IAM and network rules, storage policies, secrets handling, CI jobs and variables, container images, host scripts. Compare every deployment branch listed in the review targets with the main branch. Do not report findings whose cause is in code that the brief lists as not in scope."
   },
   {
     "id": "09-client-trust",

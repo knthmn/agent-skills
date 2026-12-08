@@ -220,7 +220,7 @@ const DATA = JSON.parse(document.getElementById("report-data").textContent);
 const SEVERITIES = ["Critical", "High", "Medium", "Low", "Informational"];
 const SEV_RANK = Object.fromEntries(SEVERITIES.map((s, i) => [s, SEVERITIES.length - i]));
 const STATUSES = ["Reproduced", "Confirmed", "Downgraded", "Upgraded", "Refuted", "Unverified"];
-const DEPLOY = Object.fromEntries((DATA.meta.deployments || []).map(d => [d.key, d.label]));
+const DEPLOY = Object.fromEntries((DATA.meta.deployments || []).map(d => [d.key, d.short || d.label]));
 const ROADMAP = Object.fromEntries((DATA.roadmapGroups || []).map(g => [g.id, g.title]));
 const CVSS_MIN = [["", "Any"], ["9", "9.0+"], ["7", "7.0+"], ["4", "4.0+"], ["0.1", "0.1+"]];
 const COLUMNS = [
@@ -259,7 +259,7 @@ const HELP = {
     rows: [["CR, IR, AR", "security requirements of the deployment: how much confidentiality, integrity and availability matter there (L low, M medium, H high). The system owner decides them."], ["MAV to MA", "modified metrics: a Base metric that is different on this deployment, each with a reason. For example, MC:N/MI:N/MA:N when the deployment turns the feature off."]] }),
   status: () => ({ title: "Status", rows: [["Reproduced", "a verifier reproduced the issue on a local instance or an authorised deployment"], ["Confirmed", "an independent refuter traced the code and agreed"], ["Downgraded", "the severity was lowered after verification"], ["Upgraded", "the severity was raised after verification"], ["Refuted", "found not exploitable"], ["Unverified", "not independently checked"]] }),
   component: () => ({ title: "Component", body: "The part of the system where the issue lives." }),
-  deployments: () => ({ title: "Deployment", body: "Each deployment the issue affects on the review date, with the severity from its Environmental score.", rows: (DATA.meta.deployments || []).map(d => [d.label, d.requirements ? `requirements ${d.requirements}` : ""]) }),
+  deployments: () => ({ title: "Deployment", body: "Each deployment the issue affects on the review date, with the severity from its Environmental score.", rows: (DATA.meta.deployments || []).map(d => [d.short && d.short !== d.label ? `${d.short}: ${d.label}` : d.label, d.requirements ? `requirements ${d.requirements}` : ""]) }),
 };
 function helpContent(key) {
   if (key.startsWith("vector:")) {
@@ -482,7 +482,7 @@ function VectorChips({ vector }) {
 
 function DeploymentBands({ f }) {
   if (!f.scores.length) return f.deployments.map(d => DEPLOY[d] || d).join(", ") || "None today";
-  return html`<ul class="depbands">${f.scores.map(sc => html`<li><span>${sc.label}</span> <span class="sev sm" data-sev=${sc.band}>${sc.band}</span></li>`)}</ul>`;
+  return html`<ul class="depbands">${f.scores.map(sc => html`<li><span title=${sc.label}>${sc.short || sc.label}</span> <span class="sev sm" data-sev=${sc.band}>${sc.band}</span></li>`)}</ul>`;
 }
 
 function TextFilter({ id, value, onChange, placeholder }) {
@@ -575,10 +575,10 @@ function Facts({ f }) {
             <thead><tr><th scope="col">Deployment</th><th scope="col">Severity</th><th scope="col">Score</th><th scope="col"><span class="thc">Environmental vector and note <${Help} k="environmental" label="Environmental score" /></span></th></tr></thead>
             <tbody>${f.scores.map(sc => html`
               <tr>
-                <td>${sc.label}</td>
+                <td title=${sc.label}>${sc.short || sc.label}</td>
                 <td><span class="sev" data-sev=${sc.band}>${sc.band}</span></td>
                 <td class="num">${sc.score.toFixed(1)}</td>
-                <td><span class="vector">${sc.vector.replace(/^CVSS:3\.1\//, "")}</span>${f.html["env:" + sc.key] ? html`<div class="note prose"><${Html} value=${f.html["env:" + sc.key]} /></div>` : html`<div class="note">No modified metrics</div>`}</td>
+                <td><span class="vector">${sc.vector.replace(/^CVSS:3\.1\//, "")}</span>${f.html["env:" + sc.key] ? html`<div class="note prose"><${Html} value=${f.html["env:" + sc.key]} /></div>` : ""}</td>
               </tr>`)}
             </tbody>
           </table>` : html`<dl class="plain"><div><dt>Deployments</dt><dd>${deps}</dd></div></dl>`}
@@ -720,7 +720,7 @@ function compare({ sort, dir }) {
   const sign = dir === "asc" ? 1 : -1;
   const tie = (a, b) => a.id.localeCompare(b.id, undefined, { numeric: true });
   return (a, b) => {
-    if (sort === "severity") return sign * ((SEV_RANK[a.severity] - SEV_RANK[b.severity]) || (a.cvss - b.cvss)) || tie(a, b);
+    if (sort === "severity") return sign * (SEV_RANK[a.severity] - SEV_RANK[b.severity]) || tie(a, b);
     if (sort === "cvss") return sign * (a.cvss - b.cvss) || tie(a, b);
     if (sort === "id") return sign * tie(a, b);
     const va = sort === "deployments" ? a.deployments.join(",") : String(a[sort] || "");

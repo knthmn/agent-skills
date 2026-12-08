@@ -9,6 +9,7 @@ Gates:
   coverage   every file of every reviewed scope has a "read fully" line in that scope's reviewer output
   findings   every agent in tasks/review/manifest.tsv wrote its output, and every output parses
   master     MASTER.md, master-index.tsv and mapping.tsv agree; every source finding is mapped once;
+             a source mapped to out-of-scope is listed under '## Out of scope' in MASTER.md;
              Base scores match vectors; environments name known deployments; the severity is the
              highest Environmental band; the refute flag follows the rule
   refute     every finding that needs refutation has exactly one verdict in the round's batch files;
@@ -38,6 +39,7 @@ from common import SEVERITIES, STATUSES, deployment_requirements, format_environ
 from cvss31 import band, finding_problems, headline, parse, score  # noqa: E402
 
 GATES = ["scopes", "static", "coverage", "findings", "master", "refute", "verify", "data", "secrets", "build"]
+OUT_OF_SCOPE = "out-of-scope"
 MASTER_COLUMNS = ["id", "severity", "cvss", "vector", "environments", "title", "component", "agents_count", "refute"]
 TRIAGE_SECTIONS = ["## Tool versions", "## Counts", "## True positives worth a finding", "## Dependency vulnerabilities", "## Tool errors"]
 STATIC_OUTPUTS = {"trufflehog": "trufflehog/git-all.redacted.jsonl", "bearer": "bearer/security.json"}
@@ -192,7 +194,8 @@ class Gate:
             if index and col not in index[0]:
                 self.fail(f"master-index.tsv: missing column {col}")
                 return
-        heads = re.findall(r"^### ([A-Z0-9][A-Z0-9-]*-\d+):", master.read_text(), re.M)
+        master_text = master.read_text()
+        heads = re.findall(r"^### ([A-Z0-9][A-Z0-9-]*-\d+):", master_text, re.M)
         ids = [r["id"] for r in index]
         if sorted(heads) != sorted(ids):
             self.fail(f"MASTER.md headings and master-index.tsv ids differ: {sorted(set(heads) ^ set(ids))[:10]}")
@@ -240,9 +243,30 @@ class Gate:
             for sid in re.findall(r"^### (STATIC-\d+)", triage.read_text(), re.M):
                 if (("TRIAGE.md", sid) not in mapped):
                     self.fail(f"{sid} from TRIAGE.md is not in mapping.tsv (source_file TRIAGE.md)")
+        dropped = [m for m in mapping if m["master_id"] == OUT_OF_SCOPE]
         for m in mapping:
-            if m["master_id"] not in ids:
+            if m["master_id"] != OUT_OF_SCOPE and m["master_id"] not in ids:
                 self.fail(f"mapping.tsv: {m['source_id']} maps to unknown {m['master_id']}")
+        if dropped:
+            part = re.split(r"^## Out of scope\s*$", master_text, maxsplit=1, flags=re.M)
+            listed = part[1] if len(part) == 2 else ""
+            for m in dropped:
+                if not re.search(rf"(?<![\w-]){re.escape(m['source_id'])}(?![\w-])", listed):
+                    self.fail(f"mapping.tsv: {m['source_id']} is out-of-scope but not listed under '## Out of scope' in MASTER.md")
+            self.warn(f"{len(dropped)} source findings mapped to out-of-scope; the lead confirms them with the user")
+        self.out_of_scope_locations(master_text)
+
+    def out_of_scope_locations(self, master_text):
+        """Warn when a master entry's Locations name an outOfScope item (a branch or path without spaces)."""
+        tokens = [x.strip("`") for x in self.cfg.get("outOfScope", []) if x.strip() and not re.search(r"\s", x.strip())]
+        if not tokens:
+            return
+        body = re.split(r"^## Out of scope\s*$", master_text, maxsplit=1, flags=re.M)[0]
+        for fid, part in re.findall(r"^### ([A-Z0-9][A-Z0-9-]*-\d+):(.*?)(?=^### |\Z)", body, re.M | re.S):
+            loc = re.search(r"^- Locations:(.*?)(?=^- [A-Z][\w ]*:|\Z)", part, re.M | re.S)
+            hits = [t for t in tokens if loc and t in loc.group(1)]
+            if hits:
+                self.warn(f"{fid}: Locations name out-of-scope {', '.join(hits)}; keep it only if its cause is in a review target")
 
     def refute(self):
         problem = worktree_problem(self.cfg)
@@ -326,12 +350,15 @@ class Gate:
         if not sections_only and findings_path.exists():
             used = {d for f in (load_json(findings_path, self) or []) if isinstance(f, dict) for d in (f.get("deployments") or [])}
         listed = set()
+        shorts = {d.get("key"): d.get("short") for d in self.cfg.get("deployments", []) if isinstance(d, dict)}
         for d in meta.get("deployments", []) or []:
             key = d.get("key") if isinstance(d, dict) else None
             if key not in requirements:
                 self.fail(f"meta.json deployments: {key!r} is not in review.json deployments")
             elif d.get("requirements") != requirements[key]:
                 self.fail(f"meta.json deployments: {key} requirements {d.get('requirements')!r} must equal review.json ({requirements[key]!r})")
+            elif shorts.get(key) and d.get("short") != shorts[key]:
+                self.fail(f"meta.json deployments: {key} short {d.get('short')!r} must equal review.json ({shorts[key]!r})")
             listed.add(key)
         for key in sorted(used - listed):
             self.fail(f"meta.json deployments: add {key}; findings use it")

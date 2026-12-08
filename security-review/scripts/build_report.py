@@ -29,7 +29,7 @@ sys.dont_write_bytecode = True
 
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
-from common import SEVERITIES, STATUSES, deployment_requirements  # noqa: E402
+from common import SEVERITIES, STATUSES, deployment_requirements, natural  # noqa: E402
 from cvss31 import headline, scores_by_deployment  # noqa: E402
 
 PROSE = ["summary", "preconditions", "impact", "attack", "affectedCode", "remediation"]
@@ -92,10 +92,13 @@ def load(data_dir):
         f["reproducedOn"] = f.get("reproducedOn") or ""
     validate(meta, findings, glossary)
     labels = {d["key"]: d.get("label") or d["key"] for d in meta.get("deployments", [])}
+    for d in meta.get("deployments", []):
+        d["short"] = d.get("short") or d.get("label") or d["key"]
+    shorts = {d["key"]: d["short"] for d in meta.get("deployments", [])}
     requirements = deployment_requirements(meta.get("deployments", []))
     for f in findings:
         envs = {k: str((f["environments"].get(k) or {}).get("modified") or "").strip() for k in f["deployments"]}
-        f["scores"] = [{**sc, "label": labels.get(sc["key"], sc["key"]), "note": str((f["environments"].get(sc["key"]) or {}).get("note") or "").strip()}
+        f["scores"] = [{**sc, "label": labels.get(sc["key"], sc["key"]), "short": shorts.get(sc["key"], sc["key"]), "note": str((f["environments"].get(sc["key"]) or {}).get("note") or "").strip()}
                        for sc in scores_by_deployment(f["vector"], envs, requirements)]
         on = f["reproducedOn"]
         f["reproducedText"] = "" if not on else "Reproduced on a local instance." if on == "local" else f"Reproduced on {labels.get(on, on)}."
@@ -296,7 +299,7 @@ def write_viewer(report, as_html, assets, target):
             rendered["env:" + sc["key"]] = ids.link(as_html.get(f"f:{fid}:env:{sc['key']}", ""), fid)
         entry = {k: f.get(k) for k in ["id", "title", "severity", "cvss", "baseCvss", "vector", "status", "originalSeverity", "component", "area", "roadmap", "effort", "raisedBy", "references", "verification", "cwe", "deployments", "reproducedText"]}
         entry.update({
-            "scores": [{k: sc[k] for k in ["key", "label", "modified", "vector", "score", "band"]} for sc in f["scores"]],
+            "scores": [{k: sc[k] for k in ["key", "label", "short", "modified", "vector", "score", "band"]} for sc in f["scores"]],
             "evidence": f.get("evidence"),
             "html": rendered,
             "searchText": " ".join([fid, f["title"], f.get("summary") or ""]).lower(),
@@ -426,33 +429,56 @@ def wrap_tables(fragment):
     return re.sub(r"<table(.*?)</table>", lambda m: f'<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table{m.group(1)}</table></div>', fragment, flags=re.S)
 
 
+SUMMARY_NOTE = ("Severity is the headline: the band (Critical, High, Medium, Low or Informational) of the highest CVSS 3.1 Environmental score "
+                "across the deployments an issue affects, and CVSS is that score. Base is the CVSS 3.1 Base score of the issue itself. "
+                "Issues are grouped by severity and listed in ID order within each group.")
+
+
+def strip_anchors(md):
+    return re.sub(r"^(#{1,6}[ \t].*?)[ \t]*\{#[\w-]+\}[ \t]*$", r"\1", md, flags=re.M)
+
+
+def deployment_legend(meta):
+    """(short, label) pairs for deployments whose short name differs from the label."""
+    return [(d["short"], d["label"]) for d in meta.get("deployments", []) if d.get("label") and d["short"] != d["label"]]
+
+
+def status_text(f):
+    was = f.get("originalSeverity")
+    return f"{f['status']} (was {was})" if was and was != f["severity"] else f["status"]
+
+
 def markdown_report(report):
     meta, findings = report["meta"], report["findings"]
     order = {s: i for i, s in enumerate(SEVERITIES)}
-    ranked = sorted(findings, key=lambda f: (order[f["severity"]], -f["cvss"], f["id"]))
-    deps = {d["key"]: d["label"] for d in meta.get("deployments", [])}
+    ranked = sorted(findings, key=lambda f: (order[f["severity"]], natural(f["id"])))
+    deps = {d["key"]: d["short"] for d in meta.get("deployments", [])}
     out = [f"# {meta['title']}", "", f"{meta['system']}. {meta['organisation']}. {meta['date']}. Overall risk: {meta['overallRisk']}.", ""]
     out += ["| Severity | Count |", "|---|---|"] + [f"| {s} | {sum(1 for f in findings if f['severity'] == s)} |" for s in SEVERITIES] + [""]
     main = [s for s in report["sections"] if not s["appendix"]]
     appendix = [s for s in report["sections"] if s["appendix"]]
     for s in main:
-        out += [f"# {s['title']}", "", s["md"].strip(), ""]
+        out += [f"# {s['title']}", "", strip_anchors(s["md"]).strip(), ""]
         if s["id"] == "scope-and-method":
-            out += ["# Issues summary", "", "Severity and CVSS are the highest Environmental score across the deployments an issue affects.", "",
-                    "| ID | Issue | Severity | CVSS | Base | Per deployment | Status |", "|---|---|---|---|---|---|---|"]
+            out += ["# Issues summary", "", SUMMARY_NOTE + " A dash in the Base column means the issue has no vector.", ""]
+            legend = deployment_legend(meta)
+            if legend:
+                out += ["Deployments: " + "; ".join(f"{short}: {label}" for short, label in legend) + ".", ""]
+            out += ["| ID | Issue | Severity | CVSS | Base | Per deployment | Status |", "|---|---|---|---|---|---|---|"]
             for f in ranked:
-                bands = ", ".join(sc["label"] + " " + sc["band"] for sc in f["scores"]) or "Not scored"
-                out.append(f"| {f['id']} | {f['title']} | {f['severity']} | {f['cvss']:.1f} | {f['baseCvss']:.1f} | {bands} | {f['status']} |")
+                bands = ", ".join(sc["short"] + " " + sc["band"] for sc in f["scores"]) or "Not scored"
+                base = f"{f['baseCvss']:.1f}" if f["vector"] else "–"
+                out.append(f"| {f['id']} | {f['title']} | {f['severity']} | {f['cvss']:.1f} | {base} | {bands} | {status_text(f)} |")
             out.append("")
             out += ["# Issues in detail", ""]
             for f in ranked:
                 base = f"Base score {f['baseCvss']:.1f}, `{f['vector']}`" if f["vector"] else "Not scored: refuted" if f["status"] == "Refuted" else "Not scored: no security impact on its own"
                 out += [f"## {f['id']}: {f['title']}", "",
-                        f"Severity {f['severity']} (highest Environmental score {f['cvss']:.1f}). {base}. Status {f['status']}. "
+                        f"Severity {f['severity']} (highest Environmental score {f['cvss']:.1f}). {base}. Status {status_text(f)}. "
                         f"Deployments {', '.join(deps.get(d, d) for d in f['deployments']) or 'none today'}. Component {f['component']}.", ""]
                 if f["scores"]:
                     out += ["| Deployment | Severity | Environmental score | Vector | Note |", "|---|---|---|---|---|"]
-                    out += [f"| {sc['label']} | {sc['band']} | {sc['score']:.1f} | `{sc['vector']}` | {' '.join(sc['note'].split()) or 'No modified metrics'} |" for sc in f["scores"]] + [""]
+                    out += [f"| {sc['short']} | {sc['band']} | {sc['score']:.1f} | `{sc['vector']}` | {' '.join(sc['note'].split())} |" for sc in f["scores"]] + [""]
                 for label, key in [("Summary", "summary"), ("Impact", "impact"), ("Preconditions", "preconditions"), ("Attack narrative", "attack"), ("Affected code", "affectedCode"), ("Remediation", "remediation")]:
                     if f.get(key):
                         out += [f"### {label}", "", f[key].strip(), ""]
@@ -484,6 +510,7 @@ def typst_data(report, as_typst):
     meta = {k: v for k, v in report["meta"].items() if k not in ("sectionOrder", "appendices", "sectionTitles")}
     lines.append(f"#let meta = {tval(meta)}")
     lines.append(f"#let roadmap-groups = {tval(report['roadmap'])}")
+    lines.append(f"#let summary-note = {tstr(SUMMARY_NOTE)}")
     ids = [re.escape(f["id"]) for f in report["findings"]]
     lines.append(f"#let issue-id-pattern = {tstr('(' + '|'.join(ids) + ')') if ids else 'none'}")
     lines.append(f"#let glossary = {tval([{'term': g['term'], 'definition': g['definition']} for g in report['glossary']])}")
@@ -497,7 +524,7 @@ def typst_data(report, as_typst):
         ev = f.get("evidence")
         plain["evidence"] = {"snippets": [{"file": s["file"], "ref": s.get("ref") or "", "startLine": int(s["startLine"]), "lang": s.get("lang") or "", "code": s["code"]} for s in ev["snippets"]]} if ev else None
         body = [f"{tstr(k)}: {tval(val)}" for k, val in plain.items()]
-        scores = [f"({', '.join(f'{tstr(k)}: {tval(sc[k])}' for k in ['key', 'label', 'modified', 'vector', 'score', 'band'])}, note: {tcontent(as_typst.get(f'f:{fid}:env:' + sc['key'], ''))})" for sc in f["scores"]]
+        scores = [f"({', '.join(f'{tstr(k)}: {tval(sc[k])}' for k in ['key', 'label', 'short', 'modified', 'vector', 'score', 'band'])}, note: {tcontent(as_typst.get(f'f:{fid}:env:' + sc['key'], ''))})" for sc in f["scores"]]
         body.append(f"scores: ({', '.join(scores)}{',' if len(scores) == 1 else ''})")
         for field in PROSE + EXTRA:
             body.append(f"{tkey(field)}: {tcontent(as_typst.get(f'f:{fid}:{field}', ''))}")

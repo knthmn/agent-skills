@@ -302,6 +302,8 @@ def fill(template, cfg, review, **extra):
         "DEPLOYMENTS": "; ".join(f"{d['label']} (`{d['key']}`, branch `{d.get('branch', cfg['mainBranch'])}`, requirements `{d.get('requirements', '')}`)" for d in cfg.get("deployments", [])),
         "ROLES": "\n".join(f"- {r}" for r in cfg.get("roles", [])),
         "OFF_LIMITS": ", ".join(cfg.get("offLimits", [])) or "nothing beyond the hard rules",
+        "OUT_OF_SCOPE": "\n".join(f"- {x}" for x in cfg.get("outOfScope", [])) or "- nothing beyond what the review targets leave out",
+        "LEAD_NOTES": "\n".join(f"- {x}" for x in as_list(cfg.get("notes"))) or "- none",
         "PROJECT_RULES": "\n".join(f"- {r}" for r in cfg.get("projectRules", [])) or "- none recorded",
         "ROADMAP_GROUPS": ", ".join(f"`{g['id']}` ({g['title']})" for g in roadmap_groups(cfg)),
     }
@@ -311,6 +313,12 @@ def fill(template, cfg, review, **extra):
     if left:
         sys.exit(f"unfilled placeholders: {sorted(set(left))}")
     return text
+
+
+def as_list(value):
+    if not value:
+        return []
+    return [value] if isinstance(value, str) else list(value)
 
 
 def scope_note(cfg, stem):

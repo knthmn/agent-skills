@@ -27,7 +27,7 @@ Severity, CVSS, Base vector, Base score, environments, status and `reproducedOn`
   "generatedBy": "security-review skill, AI agents",
   "branches": [{"name": "main", "commit": "abc1234", "role": "Main branch"}],
   "alsoReviewed": [{"name": "some-library", "version": "1.2.3", "role": "SSO library, read in full"}],
-  "deployments": [{"key": "prod", "label": "Production", "requirements": "CR:H/IR:H/AR:M"}, {"key": "dev", "label": "Developer machines", "requirements": "CR:L/IR:M/AR:L"}],
+  "deployments": [{"key": "prod", "label": "Production", "short": "Production", "requirements": "CR:H/IR:H/AR:M"}, {"key": "dev", "label": "Developer machines", "short": "Developer", "requirements": "CR:L/IR:M/AR:L"}],
   "sectionOrder": ["executive-summary", "scope-and-method", "roadmap", "static-results", "dependencies", "no-findings", "access-matrix", "severity-method"],
   "appendices": ["access-matrix", "severity-method"],
   "sectionTitles": {"roadmap": "Remediation roadmap", "static-results": "Static analysis", "no-findings": "Areas with no issues"},
@@ -43,7 +43,7 @@ Severity, CVSS, Base vector, Base score, environments, status and `reproducedOn`
 - `appendices` lists section stems that the PDF prints as lettered appendices.
 - `sectionTitles` is optional. The default title is the stem with dashes as spaces. Titles apply to both outputs.
 - `locale` (from review.json) sets date formatting and PDF hyphenation language. Default `en`.
-- `deployments`: every deployment that a finding uses, with `requirements` copied exactly from review.json. `check.py data` compares them.
+- `deployments`: every deployment that a finding uses, with `requirements` and `short` copied exactly from review.json. `check.py data` compares them. Tables use `short` (default: `label`); the issues summary shows a legend from `short` to `label` when they differ.
 - `navGroups` groups the web sidebar. Executive summary and All issues always sit at the top without a heading. Sections not listed go under "More"; without `navGroups`, all sections go under "Report details".
 
 ## sections/*.md
@@ -56,7 +56,7 @@ Severity, CVSS, Base vector, Base score, environments, status and `reproducedOn`
 - `dependencies.md`: one reachability paragraph, then the advisory table (package, version, advisory, upstream severity, fixed in, where it runs, branches).
 - `no-findings.md`: areas reviewed with no issues, grouped by area, at most two lines per item.
 - `access-matrix.md`: a legend, then the matrix from the access-control analyst; keep every row.
-- `severity-method.md`: the rules from `severity-method.md`, with this review's issue IDs filled in, and a table of the deployments with their security requirements.
+- `severity-method.md`: the rules from `severity-method.md`, with this review's issue IDs filled in, and a table of the deployments with their short name, full name and security requirements.
 
 ## findings.json
 

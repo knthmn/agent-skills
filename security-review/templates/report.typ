@@ -1,5 +1,5 @@
 #import "@preview/codly:2.0.0" as codly
-#import "data.typ": meta, findings, sections, roadmap-groups, glossary, issue-id-pattern
+#import "data.typ": meta, findings, sections, roadmap-groups, glossary, issue-id-pattern, summary-note
 
 #let severities = ("Critical", "High", "Medium", "Low", "Informational")
 #let sev-color = (
@@ -27,13 +27,14 @@
   let p = iso.split("-").map(int)
   datetime(year: p.at(0), month: p.at(1), day: p.at(2)).display("[day padding:none] [month repr:long] [year]")
 }
-#let dep-label = (:)
-#for d in meta.at("deployments", default: ()) { dep-label.insert(d.key, d.label) }
-#let deps-text(f) = if f.deployments.len() > 0 { f.deployments.map(d => dep-label.at(d, default: d)).join(", ") } else { "None today" }
-#let bands-text(f) = if f.scores.len() > 0 { f.scores.map(sc => sc.label + " " + sc.band).join(", ") } else { deps-text(f) }
+#let dep-short = (:)
+#for d in meta.at("deployments", default: ()) { dep-short.insert(d.key, d.short) }
+#let dep-legend = meta.at("deployments", default: ()).filter(d => d.at("label", default: none) != none and d.short != d.label)
+#let deps-text(f) = if f.deployments.len() > 0 { f.deployments.map(d => dep-short.at(d, default: d)).join(", ") } else { "None today" }
+#let bands-text(f) = if f.scores.len() > 0 { f.scores.map(sc => sc.short + " " + sc.band).join(", ") } else { deps-text(f) }
 #let status-text(st, base: ink) = text(fill: status-color.at(st, default: base), weight: if st == "Reproduced" { "semibold" } else { "regular" }, st)
 #let short-vector(v) = v.replace("CVSS:3.1/", "")
-#let sorted-findings = findings.sorted(key: f => (-sev-rank(f.severity), -f.cvss, f.id))
+#let sorted-findings = findings.sorted(key: f => (-sev-rank(f.severity), f.id))
 #let count(s) = findings.filter(f => f.severity == s).len()
 
 #let horizontalrule = line(length: 100%, stroke: 0.5pt + rule)
@@ -120,7 +121,10 @@
 }
 
 #let summary-table() = {
-  block(below: 1.1em, text(size: 8.6pt, fill: muted)[Severity and CVSS show the highest CVSS 3.1 Environmental score across the deployments an issue affects. Base is the CVSS 3.1 Base score of the issue itself.])
+  block(below: if dep-legend.len() > 0 { 0.6em } else { 1.1em }, text(size: 8.6pt, fill: muted)[#summary-note A dash in the Base column means the issue has no vector.])
+  if dep-legend.len() > 0 {
+    block(below: 1.1em, text(size: 8.6pt, fill: muted)[Deployments: #dep-legend.map(d => [#text(fill: ink, d.short): #d.label]).join("; ").])
+  }
   table(
     columns: (auto, 1fr, auto, auto, auto, auto),
     align: (left, left, left, right, right, left),
@@ -178,7 +182,7 @@
             table.header([Deployment], [Severity], [Score], [Environmental vector and note]),
             table.hline(stroke: 0.5pt + rule),
             ..f.scores.map(sc => (
-              text(size: 8.4pt, sc.label),
+              text(size: 8.4pt, sc.short),
               sev-mark(sc.band, size: 8pt),
               text(size: 8.4pt, fmt-cvss(sc.score)),
               {

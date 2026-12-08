@@ -59,9 +59,11 @@ The main fields the agent fills or confirms with you:
 | `system`, `organisation` | One-line system description and the owning team. Shown on the report cover. |
 | `branches` | Extra branches and their roles. List every branch that a deployment merges. |
 | `relatedRepos`, `libraries` | Other code to review, such as a shared auth library or a bundled SSO package. Optional `files` limits review to the listed modules. Static tools do not scan these. |
-| `deployments` | Each deployment with its branch and its security requirements (`CR:<L|M|H>/IR:<L|M|H>/AR:<L|M|H>`: how much confidentiality, integrity, and availability matter there). You decide the requirements. `dev` covers developer machines; add CI if it holds secrets. |
+| `deployments` | Each deployment with its full `label`, a `short` name for report tables, its branch and its security requirements (`CR:<L|M|H>/IR:<L|M|H>/AR:<L|M|H>`: how much confidentiality, integrity, and availability matter there). You decide the requirements. `dev` covers developer machines; add CI if it holds secrets. |
 | `roles` | Every attacker role, including removed users, staff, and insiders. |
 | `offLimits` | Paths, services, or containers the agents must not touch. |
+| `outOfScope` | Branches, paths, or components the agents must not report on, such as infrastructure branches you exclude. Agents may read them only to confirm the impact of an in-scope finding. |
+| `notes` | Assumptions and context. The agents' shared brief includes them. |
 | `projectRules` | Documented controls to check the code against, such as a logging policy. |
 | `extraConcerns` | Extra cross-cutting concerns for high-risk features, each as `{"id", "title", "text"}`. Each gets its own analyst. The built-in concerns are in `references/concerns.json`. |
 | `reportChannel` | The instruction an agent follows to report back to the lead agent, such as a command that sends a message to the lead session. |
