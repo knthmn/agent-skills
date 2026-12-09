@@ -27,9 +27,9 @@ Give these in the request when you invoke a skill, or once in your system prompt
 
 ## Skills
 
-- **`code-review`:** Reviews code changes with independent reviewer agents and validates every finding. Writes a report with a fix checklist, or iterates on the agent's own change until the reviewers find nothing.
-- **`security-review`:** Runs a code-reasoning security review of a repository with many parallel agents, scores issues with CVSS 3.1 Base and per-deployment Environmental scores, and publishes a PDF report and a static HTML issue browser. Optional phase: reproduce findings with proof-of-concept exploits against targets you authorise.
-- **`writing-documents`:** Process and style rules for drafting reports, design documents, ADRs, investigations, tasks, and merge request descriptions.
+- **[`code-review`](code-review/README.md):** Reviews code changes with independent reviewer agents and validates every finding. Writes a report with a fix checklist, or iterates on the agent's own change until the reviewers find nothing.
+- **[`security-review`](security-review/README.md):** Runs a code-reasoning security review of a repository with many parallel agents, scores issues with CVSS 3.1 Base and per-deployment Environmental scores, and publishes a PDF report and a static HTML issue browser. Optional phase: reproduce findings with proof-of-concept exploits against targets you authorise.
+- **[`writing-documents`](writing-documents/README.md):** Process and style rules for drafting reports, design documents, ADRs, investigations, tasks, and merge request descriptions.
 
 ## Install
 

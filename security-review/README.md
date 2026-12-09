@@ -4,6 +4,10 @@ A repeatable security review of a repository, run by many parallel agents. The a
 
 Scripts generate every agent task from one config file, `review.json`, and check the output of each phase before the next starts. The agents make the security judgements; the scripts do everything else.
 
+![The HTML issue browser of a sample review, with issues sorted by severity](screenshots/issue-browser.png)
+
+All screenshots show a sample review of a fictional ACME ordering portal. See [Screenshots](#screenshots).
+
 ## Ground rules
 
 - **Code reasoning only.** No exploit requests, fuzzing, scanner traffic, or browser automation against any server, local ones included. The only exception is the opt-in verify phase, which sends proof requests only to the targets you list.
@@ -114,3 +118,13 @@ In `<review-dir>/report/out/`:
 - **`REPORT.md`:** the same content as plain Markdown.
 
 To change the report layout for all future reviews, edit the files in `templates/`.
+
+## Screenshots
+
+The executive summary in the HTML report:
+
+![Executive summary with the overall risk, severity counts, key points and deployments](screenshots/executive-summary.png)
+
+The detail page of one issue, with the Environmental score for each deployment:
+
+![Issue detail with severity, status, CWE, Base vector and scores per deployment](screenshots/issue-detail.png)
