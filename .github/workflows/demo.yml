@@ -1,0 +1,51 @@
+name: Publish demo report
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "security-review/scripts/**"
+      - "security-review/templates/**"
+      - ".github/demo/**"
+      - ".github/workflows/demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pandoc/actions/setup@v1
+      - uses: typst-community/setup-typst@v5
+        with:
+          typst-version: ^0.15.0
+      - name: Build sample report
+        run: |
+          python3 .github/demo/security-review/make_mock.py build/data
+          bash security-review/scripts/fetch_assets.sh build/assets
+          python3 security-review/scripts/build_report.py --data build/data --assets build/assets --out build/out
+          mkdir -p site/security-review/demo
+          cp build/out/REPORT.html site/security-review/demo/index.html
+          cp build/out/REPORT.pdf site/security-review/demo/REPORT.pdf
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

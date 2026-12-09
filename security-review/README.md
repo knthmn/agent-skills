@@ -4,9 +4,11 @@ A repeatable security review of a repository, run by many parallel agents. The a
 
 Scripts generate every agent task from one config file, `review.json`, and check the output of each phase before the next starts. The agents make the security judgements; the scripts do everything else.
 
-![The HTML issue browser of a sample review, with issues sorted by severity](screenshots/issue-browser.png)
+**[Try the sample issue browser](https://knthmn.github.io/agent-skills/security-review/demo/)** · **[Read the sample PDF report](https://knthmn.github.io/agent-skills/security-review/demo/REPORT.pdf)**
 
-All screenshots show a sample review of a fictional ACME ordering portal. See [Screenshots](#screenshots).
+[![The HTML issue browser of a sample review, with issues sorted by severity](screenshots/issue-browser.png)](https://knthmn.github.io/agent-skills/security-review/demo/)
+
+<sub>The sample review and the screenshots show a fictional ACME ordering portal.</sub>
 
 ## Ground rules
 
